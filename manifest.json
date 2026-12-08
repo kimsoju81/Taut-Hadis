@@ -1,0 +1,168 @@
+{
+  "id": "/",
+  "name": "Taut Hadis — Perpustakaan Al-Quran & Al-Hadis",
+  "short_name": "Taut Hadis",
+  "description": "Aplikasi PWA & luar talian TautHadisAi dengan 109 kitab Turath muktabar merentas 10 modul termasuk Hadis 18 Imam, Al-Quran, Tafsir, Sirah, Tauhid, Mazhab, Perawi, Darjat Hadis, dan Asbab al-Nuzul.",
+  "lang": "ms-MY",
+  "dir": "ltr",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": [
+    "tabbed",
+    "window-controls-overlay",
+    "standalone",
+    "minimal-ui"
+  ],
+  "tab_strip": {
+    "home_tab": {
+      "url": "/"
+    },
+    "new_tab_button": {
+      "url": "/?tab=soalan-baru"
+    }
+  },
+  "orientation": "any",
+  "theme_color": "#e8f3eb",
+  "background_color": "#e8f3eb",
+  "categories": [
+    "education",
+    "books",
+    "reference"
+  ],
+  "iarc_rating_id": "e58c174a-81d2-5c3c-32cc-34b8de43c02c",
+  "prefer_related_applications": false,
+  "related_applications": [
+    {
+      "platform": "webapp",
+      "url": "/manifest.json"
+    },
+    {
+      "platform": "play",
+      "url": "https://play.google.com/store/apps/details?id=my.tauthadis.app",
+      "id": "my.tauthadis.app"
+    }
+  ],
+  "scope_extensions": [
+    {
+      "origin": "https://app.turath.io"
+    },
+    {
+      "origin": "https://files.turath.io"
+    }
+  ],
+  "launch_handler": {
+    "client_mode": [
+      "focus-existing",
+      "auto"
+    ]
+  },
+  "edge_side_panel": {
+    "preferred_width": 420
+  },
+  "note_taking": {
+    "new_note_url": "/?tab=soalan-baru&mode=nota"
+  },
+  "file_handlers": [
+    {
+      "action": "/?action=import-kitab",
+      "accept": {
+        "application/json": [
+          ".json",
+          ".jsonl"
+        ],
+        "text/plain": [
+          ".txt"
+        ]
+      }
+    }
+  ],
+  "protocol_handlers": [
+    {
+      "protocol": "web+tauthadis",
+      "url": "/?soalan=%s"
+    },
+    {
+      "protocol": "web+hadis",
+      "url": "/?rujukan=%s"
+    }
+  ],
+  "share_target": {
+    "action": "/?action=share",
+    "method": "GET",
+    "params": {
+      "title": "tajuk",
+      "text": "soalan",
+      "url": "pautan"
+    }
+  },
+  "icons": [
+    {
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "screenshots": [
+    {
+      "src": "/screenshots/screen-mobile-1.jpg",
+      "sizes": "1080x1920",
+      "type": "image/jpeg",
+      "form_factor": "narrow",
+      "label": "Antaramuka Utama TautHadisAi — Soal Taut Hadis"
+    },
+    {
+      "src": "/screenshots/screen-mobile-2.jpg",
+      "sizes": "1080x1920",
+      "type": "image/jpeg",
+      "form_factor": "narrow",
+      "label": "Sejarah Perbualan & Mod Luar Talian IndexedDB"
+    },
+    {
+      "src": "/screenshots/screen-wide-1.png",
+      "sizes": "1280x720",
+      "type": "image/png",
+      "form_factor": "wide",
+      "label": "Taut Hadis — Mencari Sinar Nur Ilahi"
+    }
+  ],
+  "widgets": [
+    {
+      "name": "Hadis & Rujukan Harian Taut Hadis",
+      "short_name": "Taut Hadis",
+      "description": "Papar ringkasan hadis sahih harian dan akses pantas soalan ke TautHadisAi secara dalam atau luar talian.",
+      "tag": "tauthadis-daily-widget",
+      "template": "tauthadis-daily-template",
+      "ms_ac_template": "/widgets/taut-hadis-widget.json",
+      "data": "/widgets/taut-hadis-widget-data.json",
+      "type": "application/json",
+      "screenshots": [
+        {
+          "src": "/screenshots/screen-wide-1.png",
+          "sizes": "1280x720",
+          "label": "Pratonton Widget Taut Hadis"
+        }
+      ],
+      "icons": [
+        {
+          "src": "/pwa-192x192.png",
+          "sizes": "192x192"
+        }
+      ],
+      "update": 86400
+    }
+  ]
+}
