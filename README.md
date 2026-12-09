@@ -2,27 +2,32 @@
 
 **Mencari Sinar Nur Ilahi · Agama Dirujuk Kitab**
 
-Aplikasi web progresif (PWA) & luar talian (**Offline-First**) yang menghimpunkan **109 kitab muktabar merentas 10 modul** bersama pembantu pintar **TautHadisAi** (berkuasa DeepSeek API, carian Turath.io, dan enjin RAG JSON IndexedDB luar talian).
+Aplikasi web progresif (PWA) & luar talian (**Offline-First**) yang menghimpunkan **110+ kitab muktabar merentas 10 modul** bersama pembantu pintar **TautHadisAi** (berkuasa DeepSeek API, pangkalan data JSON IndexedDB luar talian, serta carian rentas seluruh modul).
 
 ---
 
 ## Ciri-Ciri Utama
 
-### 1. Modul Utama: TautHadisAi (5 Mod Pintar)
+### 1. Modul Utama: TautHadisAi (4 Mod Terkini)
 - **Laju** *(lalai)*: Menghantar soalan terus ke model **`deepseek-chat`** melalui pelayan `/api/chat` untuk jawapan pantas secara *real-time streaming* (SSE).
-- **AI Jawab**: Menghantar soalan terus ke model **`deepseek-reasoner` (R1)** untuk penaakulan mendalam dan tersusun mengikut sandaran dalil.
-- **Kami Jawab**: Merujuk pangkalan data **JSON IndexedDB** tempatan terlebih dahulu sebelum diproses oleh **`deepseek-reasoner` (R1)** supaya jawapan lebih mendalam, tersusun, serta diringkaskan/dipetik dengan tepat jika poin panjang.
-- **Turath Jawab**: Melakukan carian ke **`https://app.turath.io/book/`** (`api.turath.io/search`) dan menghantar teks rujukan terus ke **`deepseek-reasoner` (R1)** untuk jawapan ilmiah bersumberkan kitab Turath.
-- **Taut Hadis Offline**: Merujuk **JSON IndexedDB** tempatan secara automatik apabila berada di luar talian atau jika pengesahan API DeepSeek gagal. Jawapan dijana secara ringkas, terus kepada poin jawapan, tersusun, dan menyatakan **Mod Offline** secara jelas menggunakan 14 komponen enjin luar talian:
+- **Kami Jawab**: Merujuk pangkalan data **JSON IndexedDB** tempatan terlebih dahulu sebelum diproses oleh **`deepseek-chat`** supaya jawapan lebih mendalam, tersusun, serta diringkaskan/dipetik dengan tepat jika poin panjang.
+- **Cari Semua** *(menggantikan mod Turath Jawab yang telah dimansuhkan)*: Apabila dipilih, ia keluar daripada modul TautHadisAi dan membuka terus modul **Carian Hadis** merentas keseluruhan kitab dan rujukan.
+- **Offline**: Merujuk **JSON IndexedDB** tempatan secara automatik apabila berada di luar talian atau jika pengesahan API DeepSeek gagal. Jawapan memaparkan penanda luar talian serta nota panduan berwarna maroon tebal (`[Mod Luar Talian — Simpanan Tempatan (IndexedDB)]` dan `"Jawapan adalah secara luar talian dan ralat menjawab. Gunakan butang Cari Semua jika perlu"`), dijana menggunakan 14 komponen enjin luar talian:
   - *DATA INGESTION & STRUCTURING ENGINE*, *Proactive*, *Typo Tolerance*, *Daily Chat*, *Empathy*, *Deep Reasoning*, *Vector Search Query Formulator*, *Contextual Follow-Up Expander*, *Multilingual Synonym Generator*, *Query Intent & Entity Extractor*, *Source Synthesizer*, *Pre-Retrieval Validation*, *Retrieval-Augmented Generation + Fine-Tuning*, dan *Sequential Fallback*.
 
-### 2. Sejarah Perbualan & Sesi (`session_id`)
-- Setiap klik butang **Soalan Baru** menjana `session_id` baharu (UUID).
-- Memori perbualan disimpan mengikut `session_id` pada pelayan dan `localStorage` (simpanan automatik 30 hari).
-- Menyokong **Swipe to Delete**, pemilihan berbilang kotak tanda (*checkbox*) dengan butang **Padam** bersebelahan butang `X`, **Ujian Regresi (15)**, dan **Sandaran Data** (eksport JSON).
+### 2. Interaksi Perbualan & Sejarah Sesi (`session_id`)
+- **Tindakan pada Perbualan (Menu Utama)**:
+  - **Salin (Copy)** di bawah sebelah kiri setiap soalan dan jawapan, memaparkan ikon ✅ selama **2 saat** selepas berjaya disalin.
+  - **Sunting (Edit)** di sebelah kanan butang salin pada bahagian **soalan pengguna** untuk mengubah suai dan menghantar semula soalan.
+  - **Kongsi (Share)** di sebelah kanan butang salin pada bahagian **jawapan** untuk berkongsi ke **WhatsApp**, **X.com**, dan **Threads** *(perkongsian ke Facebook telah dimansuhkan)*.
+- **Pengurusan Sesi**:
+  - Setiap klik butang **Soalan Baru** menjana `session_id` baharu (UUID) dengan simpanan memori pada pelayan dan `localStorage` (simpanan automatik 30 hari).
+  - Menyokong pemilihan berbilang kotak tanda (*checkbox*) dengan butang **Padam**, menu tiga titik menegak (**Tukar Nama**), **Kunci API DeepSeek**, serta **Kitar Semula** (simpanan 90 hari dengan pilihan **Pulihkan**; fungsi leret padam serta butang padam kekal/kosongkan semua telah dimansuhkan).
 
-### 3. Pengurus Pangkalan Data Keseluruhan (109 Kitab · 10 Modul)
-- Merangkumi Kitab Hadis (19), Al-Quran (1), Perawi/Rijal (9), Tafsir Al-Quran (5), Asbab Al-Nuzul (7), Tauhid (14), Mazhab Fiqah (33), Darjat Hadis (9), Sirah Nabawiyyah (7), dan Hadis Da'if & Maudu' (5).
+### 3. Tetapan — Urus Pangkalan Data & Statistik Langsung
+- Tab pangkalan data pada modul **Tetapan** dinamakan **Urus Pangkalan Data** (merangkumi **110 kitab muktabar** merentas **10 modul**: Kitab Hadis 19, Al-Quran 1, Perawi/Rijal 9, Tafsir Al-Quran 5, Asbab Al-Nuzul 7, Tauhid 14, Mazhab Fiqah 34, Darjat Hadis 9, Sirah Nabawiyyah 7, dan Hadis Da'if & Maudu' 5).
+- **Statistik Langsung (*Live*)** pada sepanduk atas semua modul (kecuali Menu Utama): memaparkan jumlah keseluruhan **Kitab Muktabar** merentas semua modul secara langsung (bukan 18 kitab statik), jumlah **Hadis Bersanad** (`174,924+` mengikut manifest dan tambahan pengguna), serta jumlah **Rijal Al-Hadith** (`11,040+`).
+- **Keterbacaan Dipertingkat**: Teks kandungan kecil di semua modul (kecuali Menu Utama) dibesarkan **+2px**, manakala tajuk/subtajuk berkaitan dilaraskan **+1px** secara pintar bagi mengekalkan hierarki visual.
 - Semakan automatik ketika aplikasi dibuka: jika **Fail Di-Cache Luar Talian** kurang daripada **60 kitab**, dialog wajib **Data Kitab Offline** dipaparkan (butang **Teruskan**) bagi memuat turun data kitab ke IndexedDB untuk akses luar talian penuh.
 
 ### 4. Sokongan PWA Lengkap & Pelancaran Luar Talian (Offline APK / WebApp)
@@ -49,7 +54,6 @@ npm install
 Rujuk `.env.example` — simpan semua kunci rahsia di bahagian pelayan sahaja:
 ```env
 DEEPSEEK_API_KEY=your_deepseek_api_key_here
-GEMINI_API_KEY=optional_gemini_api_key
 PORT=3000
 ```
 
@@ -58,7 +62,7 @@ PORT=3000
 # Mod pembangunan (Express + Vite + API TautHadisAi pada port 3000)
 npm run dev
 
-# Bina untuk produksi & jalankan pelayan
+# Bina untuk produksi & jalankan pelayan (Cloud Run / Node.js)
 npm run build
 npm start
 ```
