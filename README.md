@@ -1,4 +1,4 @@
-# Taut Hadis — Perpustakaan Al-Quran, Al-Hadis & TautHadisAi
+# Taut Hadis — Perpustakaan Al-Quran, Al-Hadis & TautHadisAi versi Kotlin
 
 **Mencari Sinar Nur Ilahi · Agama Dirujuk Kitab**
 
