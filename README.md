@@ -2,7 +2,7 @@
 
 **Mencari Sinar Nur Ilahi · Agama Dirujuk Kitab**
 
-Aplikasi web progresif (PWA) & luar talian (**Offline-First**) yang menghimpunkan **110+ kitab muktabar merentas 10 modul** bersama pembantu pintar **TautHadisAi** (berkuasa DeepSeek API, pangkalan data JSON IndexedDB luar talian, serta carian rentas seluruh modul).
+Aplikasi yang menghimpunkan **110+ kitab muktabar merentas 10 modul** bersama pembantu pintar **TautHadisAi** (berkuasa DeepSeek API, pangkalan data JSON IndexedDB luar talian, serta carian rentas seluruh modul).
 
 ---
 
