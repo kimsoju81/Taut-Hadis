@@ -1,4 +1,4 @@
-name: Bina Taut Hadis TWA APK (Kotlin)
+name: Bina Taut Hadis TWA APK
 
 on:
   workflow_dispatch:
@@ -54,9 +54,11 @@ jobs:
           KEY_PASS: ${{ secrets.KEY_PASSWORD }}
         run: |
           set -e
+          # Gunakan GitHub Secrets jika ada, atau jana kata laluan rawak selamat secara automatik
           FINAL_STORE_PASS="${KEYSTORE_PASS:-$(openssl rand -hex 16)}"
           FINAL_KEY_PASS="${KEY_PASS:-$FINAL_STORE_PASS}"
 
+          # Sembunyikan nilai kata laluan daripada paparan log GitHub Actions
           echo "::add-mask::$FINAL_STORE_PASS"
           echo "::add-mask::$FINAL_KEY_PASS"
 
@@ -73,7 +75,7 @@ jobs:
             -keypass "$FINAL_KEY_PASS" \
             -dname "CN=Taut Hadis, OU=Development, O=Taut Hadis, L=Melaka, ST=Melaka, C=MY"
 
-      - name: Bina Projek Android Kotlin & APK
+      - name: Bina Projek Android & APK
         run: |
           set -e
           mkdir -p "$GITHUB_WORKSPACE/twa-project/app/src/main/java/org/tauthadis/app" \
@@ -82,84 +84,68 @@ jobs:
           cd "$GITHUB_WORKSPACE/twa-project"
           export ANDROID_HOME="$HOME/android-sdk"
           printf "sdk.dir=%s\n" "$ANDROID_HOME" > local.properties
+          printf "rootProject.name = 'TautHadisTWA'\ninclude ':app'\n" > settings.gradle
 
-          cat << 'EOF' > settings.gradle.kts
-          pluginManagement {
-              repositories {
-                  google()
-                  mavenCentral()
-                  gradlePluginPortal()
-              }
-          }
-          dependencyResolutionManagement {
-              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+          cat << 'EOF' > build.gradle
+          buildscript {
               repositories {
                   google()
                   mavenCentral()
               }
+              dependencies {
+                  classpath 'com.android.tools.build:gradle:8.1.4'
+              }
           }
-          rootProject.name = "TautHadisTWA"
-          include(":app")
-          EOF
 
-          cat << 'EOF' > build.gradle.kts
-          plugins {
-              id("com.android.application") version "8.1.4" apply false
-              id("org.jetbrains.kotlin.android") version "1.9.22" apply false
+          allprojects {
+              repositories {
+                  google()
+                  mavenCentral()
+              }
           }
           EOF
 
-          cat << 'EOF' > gradle.properties
-          org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
-          android.useAndroidX=true
-          kotlin.code.style=official
-          EOF
-
-          cat << 'EOF' > app/build.gradle.kts
+          cat << 'EOF' > app/build.gradle
           plugins {
-              id("com.android.application")
-              id("org.jetbrains.kotlin.android")
+              id 'com.android.application'
           }
 
           android {
-              namespace = "org.tauthadis.app"
-              compileSdk = 34
+              namespace 'org.tauthadis.app'
+              compileSdk 34
 
               defaultConfig {
-                  applicationId = "org.tauthadis.app"
-                  minSdk = 21
-                  targetSdk = 34
-                  versionCode = 1
-                  versionName = "1.0.0"
+                  applicationId "org.tauthadis.app"
+                  minSdk 21
+                  targetSdk 34
+                  versionCode 1
+                  versionName "1.0.0"
               }
 
               signingConfigs {
-                  create("release") {
-                      storeFile = file("${System.getenv("GITHUB_WORKSPACE")}/android.keystore")
-                      storePassword = System.getenv("FINAL_STORE_PASS")
-                      keyAlias = "tauthadiskey"
-                      keyPassword = System.getenv("FINAL_KEY_PASS")
+                  release {
+                      storeFile file("${System.getenv('GITHUB_WORKSPACE')}/android.keystore")
+                      storePassword System.getenv('FINAL_STORE_PASS')
+                      keyAlias "tauthadiskey"
+                      keyPassword System.getenv('FINAL_KEY_PASS')
                   }
               }
 
               buildTypes {
-                  getByName("release") {
-                      signingConfig = signingConfigs.getByName("release")
-                      isMinifyEnabled = false
+                  release {
+                      signingConfig signingConfigs.release
+                      minifyEnabled false
                   }
               }
 
               compileOptions {
-                  sourceCompatibility = JavaVersion.VERSION_17
-                  targetCompatibility = JavaVersion.VERSION_17
-              }
-
-              kotlinOptions {
-                  jvmTarget = "17"
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
               }
           }
           EOF
 
+          # Sediakan warna, strings dan tema Splash Screen
           cat << 'EOF' > app/src/main/res/values/colors.xml
           <resources>
               <color name="splash_bg">#001F3F</color>
@@ -194,6 +180,7 @@ jobs:
           </layer-list>
           EOF
 
+          # 1. Cari fail pwa-192x192.png untuk ikon aplikasi
           ICON_SRC=$(find "$GITHUB_WORKSPACE" -maxdepth 4 -name "pwa-192x192.png" -print -quit)
           if [ -n "$ICON_SRC" ] && [ -f "$ICON_SRC" ]; then
             echo "Menggunakan ikon repositori: $ICON_SRC"
@@ -276,6 +263,7 @@ jobs:
             '
           fi
 
+          # 2. Cari fail pwa-512x512.png untuk Splash Screen
           SPLASH_SRC=$(find "$GITHUB_WORKSPACE" -maxdepth 4 -name "pwa-512x512.png" -print -quit)
           if [ -n "$SPLASH_SRC" ] && [ -f "$SPLASH_SRC" ]; then
             echo "Menggunakan logo splash screen repositori: $SPLASH_SRC"
@@ -312,84 +300,75 @@ jobs:
           </manifest>
           EOF
 
-          cat << 'EOF' > app/src/main/java/org/tauthadis/app/MainActivity.kt
-          package org.tauthadis.app
+          cat << 'EOF' > app/src/main/java/org/tauthadis/app/MainActivity.java
+          package org.tauthadis.app;
 
-          import android.annotation.SuppressLint
-          import android.app.Activity
-          import android.graphics.Color
-          import android.os.Bundle
-          import android.view.View
-          import android.webkit.CookieManager
-          import android.webkit.WebChromeClient
-          import android.webkit.WebResourceRequest
-          import android.webkit.WebSettings
-          import android.webkit.WebView
-          import android.webkit.WebViewClient
+          import android.app.Activity;
+          import android.graphics.Color;
+          import android.os.Bundle;
+          import android.view.View;
+          import android.webkit.CookieManager;
+          import android.webkit.WebChromeClient;
+          import android.webkit.WebResourceRequest;
+          import android.webkit.WebSettings;
+          import android.webkit.WebView;
+          import android.webkit.WebViewClient;
 
-          class MainActivity : Activity() {
-              private lateinit var webView: WebView
+          public class MainActivity extends Activity {
+              private WebView webView;
+              private static final String TARGET_URL = "https://tauthadis.ai.studio/";
 
-              companion object {
-                  private const val TARGET_URL = "https://tauthadis.ai.studio/"
-                  private const val USER_AGENT =
+              @Override
+              protected void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  webView = new WebView(this);
+                  webView.setBackgroundColor(Color.parseColor("#001F3F"));
+                  webView.setLayerType(View.LAYER_TYPE_HARDWARE, null);
+
+                  CookieManager cookieManager = CookieManager.getInstance();
+                  cookieManager.setAcceptCookie(true);
+                  cookieManager.setAcceptThirdPartyCookies(webView, true);
+
+                  WebSettings settings = webView.getSettings();
+                  settings.setJavaScriptEnabled(true);
+                  settings.setDomStorageEnabled(true);
+                  settings.setDatabaseEnabled(true);
+                  settings.setAllowFileAccess(true);
+                  settings.setAllowContentAccess(true);
+                  settings.setLoadWithOverviewMode(true);
+                  settings.setUseWideViewPort(true);
+                  settings.setSupportZoom(false);
+                  settings.setCacheMode(WebSettings.LOAD_DEFAULT);
+                  settings.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
+                  settings.setUserAgentString(
                       "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36"
-              }
+                  );
 
-              @SuppressLint("SetJavaScriptEnabled")
-              override fun onCreate(savedInstanceState: Bundle?) {
-                  super.onCreate(savedInstanceState)
-
-                  webView = WebView(this).apply {
-                      setBackgroundColor(Color.parseColor("#001F3F"))
-                      setLayerType(View.LAYER_TYPE_HARDWARE, null)
-
-                      settings.apply {
-                          javaScriptEnabled = true
-                          domStorageEnabled = true
-                          databaseEnabled = true
-                          allowFileAccess = true
-                          allowContentAccess = true
-                          loadWithOverviewMode = true
-                          useWideViewPort = true
-                          setSupportZoom(false)
-                          cacheMode = WebSettings.LOAD_DEFAULT
-                          mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
-                          userAgentString = USER_AGENT
+                  webView.setWebChromeClient(new WebChromeClient());
+                  webView.setWebViewClient(new WebViewClient() {
+                      @Override
+                      public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                          view.loadUrl(request.getUrl().toString());
+                          return true;
                       }
 
-                      webChromeClient = WebChromeClient()
-                      webViewClient = object : WebViewClient() {
-                          override fun shouldOverrideUrlLoading(
-                              view: WebView,
-                              request: WebResourceRequest
-                          ): Boolean {
-                              view.loadUrl(request.url.toString())
-                              return true
-                          }
-
-                          override fun onPageFinished(view: WebView, url: String) {
-                              super.onPageFinished(view, url)
-                              view.setBackgroundColor(Color.WHITE)
-                          }
+                      @Override
+                      public void onPageFinished(WebView view, String url) {
+                          super.onPageFinished(view, url);
+                          view.setBackgroundColor(Color.WHITE);
                       }
-                  }
+                  });
 
-                  CookieManager.getInstance().apply {
-                      setAcceptCookie(true)
-                      setAcceptThirdPartyCookies(webView, true)
-                  }
-
-                  setContentView(webView)
-                  webView.loadUrl(TARGET_URL)
+                  setContentView(webView);
+                  webView.loadUrl(TARGET_URL);
               }
 
-              @Deprecated("Deprecated in Java")
-              override fun onBackPressed() {
-                  if (::webView.isInitialized && webView.canGoBack()) {
-                      webView.goBack()
+              @Override
+              public void onBackPressed() {
+                  if (webView != null && webView.canGoBack()) {
+                      webView.goBack();
                   } else {
-                      super.onBackPressed()
+                      super.onBackPressed();
                   }
               }
           }
