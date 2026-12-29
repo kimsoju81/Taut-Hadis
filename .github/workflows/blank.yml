@@ -160,7 +160,6 @@ jobs:
           }
           EOF
 
-          # Sediakan warna, strings dan tema Splash Screen
           cat << 'EOF' > app/src/main/res/values/colors.xml
           <resources>
               <color name="splash_bg">#001F3F</color>
@@ -195,7 +194,6 @@ jobs:
           </layer-list>
           EOF
 
-          # 1. Cari fail pwa-192x192.png untuk ikon aplikasi
           ICON_SRC=$(find "$GITHUB_WORKSPACE" -maxdepth 4 -name "pwa-192x192.png" -print -quit)
           if [ -n "$ICON_SRC" ] && [ -f "$ICON_SRC" ]; then
             echo "Menggunakan ikon repositori: $ICON_SRC"
@@ -278,7 +276,6 @@ jobs:
             '
           fi
 
-          # 2. Cari fail pwa-512x512.png untuk Splash Screen
           SPLASH_SRC=$(find "$GITHUB_WORKSPACE" -maxdepth 4 -name "pwa-512x512.png" -print -quit)
           if [ -n "$SPLASH_SRC" ] && [ -f "$SPLASH_SRC" ]; then
             echo "Menggunakan logo splash screen repositori: $SPLASH_SRC"
@@ -411,5 +408,3 @@ jobs:
         with:
           name: TautHadis-Android-APK
           path: twa-project/**/*.apk
-:
-  
