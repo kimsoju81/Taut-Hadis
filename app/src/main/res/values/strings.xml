@@ -1,0 +1,52 @@
+<resources>
+    <string name="app_name">TautHadis</string>
+    <string name="app_tagline">Mencari Sinar Nur Ilahi · Agama Dirujuk Kitab</string>
+    <string name="ai_assistant_name">TautHadisAi</string>
+    <string name="powered_by_turath">110+ Kitab Muktabar · 10 Modul · tauthadis.ai.studio</string>
+
+    <string name="nav_chat">TautHadisAi</string>
+    <string name="nav_library">Cari Semua</string>
+    <string name="nav_bookmarks">Bacaan</string>
+    <string name="nav_settings">Tetapan</string>
+    <string name="toc_title">Daftar Isi</string>
+    <string name="toc_search_hint">Cari tajuk…</string>
+    <string name="toc_tab_bab">Bab</string>
+    <string name="toc_tab_jilid">Jilid</string>
+    <string name="translate_current_page">Terjemah Halaman Semasa</string>
+
+    <string name="new_chat">Soalan Baru</string>
+    <string name="chat_history">Sejarah Sesi</string>
+    <string name="recycle_bin">Kitar Semula</string>
+    <string name="restore_session">Pulihkan</string>
+    <string name="rename_session">Tukar Nama</string>
+    <string name="select_sessions">Pilih</string>
+    <string name="delete_selected">Padam</string>
+    <string name="cancel_selection">Batal</string>
+
+    <string name="input_placeholder">Tanyakan hukum fikih, hadis atau tafsir…</string>
+    <string name="send_message">Hantar soalan</string>
+    <string name="stop_generation">Hentikan</string>
+
+    <string name="action_copy">Salin</string>
+    <string name="action_copied">Disalin</string>
+    <string name="action_edit">Sunting</string>
+    <string name="action_share">Kongsi</string>
+    <string name="scroll_to_top">Ke Atas</string>
+
+    <string name="sources_label">Rujukan Kitab Muktabar</string>
+    <string name="read_kitab">Baca Halaman</string>
+    <string name="save_citation">Simpan Rujukan</string>
+    <string name="saved_citation">Tersimpan</string>
+    <string name="open_turath_web">Buka di tauthadis.ai.studio</string>
+    <string name="ask_about_page">Tanya TautHadisAi halaman ini</string>
+    <string name="search_turath_hint">Cari hadis, ayat, fikih atau judul kitab…</string>
+
+    <string name="offline_badge_title">[Mod Luar Talian — Simpanan Tempatan (Room)]</string>
+    <string name="offline_warning_note">Jawapan adalah secara luar talian dan ralat menjawab. Gunakan butang Cari Semua jika perlu</string>
+    <string name="error_missing_groq_key">Kunci API AI belum ditetapkan. Sila guna Mod Offline atau Cari Semua, atau tetapkan Kunci API AI di Sejarah Perbualan.</string>
+
+    <string name="manage_database_title">Urus Pangkalan Data</string>
+    <string name="terms_of_use_title">Terma Penggunaan</string>
+    <string name="offline_kitab_dialog_title">Data Kitab Offline</string>
+    <string name="offline_kitab_continue">Teruskan</string>
+</resources>

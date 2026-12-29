@@ -1,0 +1,8 @@
+{
+  "name": "Taut Hadis",
+  "description": "Asisten AI Islamik untuk hukum fikih dan tafsir Al-Quran dengan rujukan kitab muktabar dari Turath.io",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
