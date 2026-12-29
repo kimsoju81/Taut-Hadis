@@ -1,38 +1,39 @@
-name: Bina Derap Android APK (Kotlin)
+name: Bina Taut Hadis Android APK (Kotlin)
 
 on:
-  workflow_dispatch:
   push:
     branches: [ main, master ]
+  workflow_dispatch:
 
 jobs:
-  build-apk:
+  build:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
+      - name: Checkout kod sumber
         uses: actions/checkout@v4
 
-      - name: Setup Java 17
+      - name: Sediakan Java 17
         uses: actions/setup-java@v4
         with:
-          distribution: 'temurin'
           java-version: '17'
+          distribution: 'temurin'
 
-      - name: Setup Android SDK
+      - name: Sediakan Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Pasang komponen Android SDK 34
+      - name: Pasang Platform & Build Tools
         run: |
           sdkmanager "platforms;android-34" "build-tools;34.0.0"
 
-      - name: Jana struktur projek Kotlin WebView (jika tiada)
+      - name: Jana Projek Android Kotlin (WebView)
         run: |
-          mkdir -p app/src/main/java/org/derap/nav/app
+          mkdir -p app/src/main/java/org/tauthadis/app
           mkdir -p app/src/main/res/layout
           mkdir -p app/src/main/res/values
+          mkdir -p app/src/main/res/drawable
 
-          # 1. settings.gradle.kts
+          # settings.gradle.kts
           cat << 'EOF' > settings.gradle.kts
           pluginManagement {
               repositories {
@@ -48,11 +49,11 @@ jobs:
                   mavenCentral()
               }
           }
-          rootProject.name = "Derap"
+          rootProject.name = "TautHadis"
           include(":app")
           EOF
 
-          # 2. build.gradle.kts (Project)
+          # build.gradle.kts (Root)
           cat << 'EOF' > build.gradle.kts
           plugins {
               id("com.android.application") version "8.2.2" apply false
@@ -60,7 +61,7 @@ jobs:
           }
           EOF
 
-          # 3. app/build.gradle.kts
+          # app/build.gradle.kts
           cat << 'EOF' > app/build.gradle.kts
           plugins {
               id("com.android.application")
@@ -68,11 +69,11 @@ jobs:
           }
 
           android {
-              namespace = "org.derap.nav.app"
+              namespace = "org.tauthadis.app"
               compileSdk = 34
 
               defaultConfig {
-                  applicationId = "org.derap.nav.app"
+                  applicationId = "org.tauthadis.app"
                   minSdk = 24
                   targetSdk = 34
                   versionCode = 1
@@ -81,12 +82,12 @@ jobs:
 
               signingConfigs {
                   create("release") {
-                      val keystoreFile = file("release.keystore")
-                      if (keystoreFile.exists()) {
-                          storeFile = keystoreFile
+                      val ksFile = file("tauthadis-release.keystore")
+                      if (ksFile.exists()) {
+                          storeFile = ksFile
                           storePassword = System.getenv("KEYSTORE_PASSWORD")
-                          keyAlias = System.getenv("KEY_ALIAS") ?: "derap-key"
-                          keyPassword = System.getenv("KEY_PASSWORD") ?: System.getenv("KEYSTORE_PASSWORD")
+                          keyAlias = System.getenv("KEY_ALIAS") ?: "tauthadis"
+                          keyPassword = System.getenv("KEY_PASSWORD")
                       }
                   }
               }
@@ -112,23 +113,21 @@ jobs:
               implementation("androidx.core:core-ktx:1.12.0")
               implementation("androidx.appcompat:appcompat:1.6.1")
               implementation("com.google.android.material:material:1.11.0")
+              implementation("androidx.activity:activity-ktx:1.8.2")
           }
           EOF
 
-          # 4. AndroidManifest.xml
+          # AndroidManifest.xml
           cat << 'EOF' > app/src/main/AndroidManifest.xml
           <?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
               <uses-permission android:name="android.permission.INTERNET" />
               <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-              <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
-              <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
 
               <application
                   android:allowBackup="true"
-                  android:label="Derap"
-                  android:supportsRtl="true"
+                  android:label="Taut Hadis"
                   android:theme="@style/Theme.AppCompat.Light.NoActionBar"
                   android:usesCleartextTraffic="true">
                   <activity
@@ -144,77 +143,58 @@ jobs:
           </manifest>
           EOF
 
-          # 5. MainActivity.kt
-          cat << 'EOF' > app/src/main/java/org/derap/nav/app/MainActivity.kt
-          package org.derap.nav.app
+          # MainActivity.kt
+          cat << 'EOF' > app/src/main/java/org/tauthadis/app/MainActivity.kt
+          package org.tauthadis.app
 
-          import android.Manifest
           import android.annotation.SuppressLint
-          import android.content.pm.PackageManager
+          import android.graphics.Color
           import android.os.Bundle
-          import android.webkit.GeolocationPermissions
-          import android.webkit.WebChromeClient
           import android.webkit.WebResourceRequest
           import android.webkit.WebSettings
           import android.webkit.WebView
           import android.webkit.WebViewClient
           import androidx.activity.OnBackPressedCallback
           import androidx.appcompat.app.AppCompatActivity
-          import androidx.core.app.ActivityCompat
-          import androidx.core.content.ContextCompat
 
           class MainActivity : AppCompatActivity() {
 
               private lateinit var webView: WebView
-              // Gantikan URL di bawah dengan pautan Google AI Studio / Derap anda
-              private val targetUrl = "https://derap.ai.studio/"
+              private val targetUrl = "https://tauthadis.ai.studio/"
 
               @SuppressLint("SetJavaScriptEnabled")
               override fun onCreate(savedInstanceState: Bundle?) {
                   super.onCreate(savedInstanceState)
 
-                  webView = WebView(this)
+                  webView = WebView(this).apply {
+                      setBackgroundColor(Color.parseColor("#001F3F"))
+                      settings.apply {
+                          javaScriptEnabled = true
+                          domStorageEnabled = true
+                          databaseEnabled = true
+                          cacheMode = WebSettings.LOAD_DEFAULT
+                          loadWithOverviewMode = true
+                          useWideViewPort = true
+                          allowFileAccess = true
+                          mediaPlaybackRequiresUserGesture = false
+                      }
+                      webViewClient = object : WebViewClient() {
+                          override fun shouldOverrideUrlLoading(
+                              view: WebView?,
+                              request: WebResourceRequest?
+                          ): Boolean {
+                              val url = request?.url?.toString() ?: return false
+                              if (url.startsWith("https://tauthadis.ai.studio")) {
+                                  return false
+                              }
+                              return super.shouldOverrideUrlLoading(view, request)
+                          }
+                      }
+                  }
+
                   setContentView(webView)
-
-                  // Minta kebenaran lokasi untuk fungsi navigasi peta
-                  if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION)
-                      != PackageManager.PERMISSION_GRANTED) {
-                      ActivityCompat.requestPermissions(
-                          this,
-                          arrayOf(
-                              Manifest.permission.ACCESS_FINE_LOCATION,
-                              Manifest.permission.ACCESS_COARSE_LOCATION
-                          ),
-                          1001
-                      )
-                  }
-
-                  val settings: WebSettings = webView.settings
-                  settings.javaScriptEnabled = true
-                  settings.domStorageEnabled = true
-                  settings.databaseEnabled = true
-                  settings.setGeolocationEnabled(true)
-                  settings.cacheMode = WebSettings.LOAD_DEFAULT
-                  settings.allowFileAccess = true
-
-                  webView.webViewClient = object : WebViewClient() {
-                      override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-                          return false
-                      }
-                  }
-
-                  webView.webChromeClient = object : WebChromeClient() {
-                      override fun onGeolocationPermissionsShowPrompt(
-                          origin: String?,
-                          callback: GeolocationPermissions.Callback?
-                      ) {
-                          callback?.invoke(origin, true, false)
-                      }
-                  }
-
                   webView.loadUrl(targetUrl)
 
-                  // Sokongan butang Back untuk navigasi dalam WebView
                   onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
                       override fun handleOnBackPressed() {
                           if (webView.canGoBack()) {
@@ -228,49 +208,39 @@ jobs:
           }
           EOF
 
-      - name: Setup Gradle 8.4
+      - name: Jana Keystore Sementara (Tanpa Hardcoded Password)
+        id: keystore
+        run: |
+          if [ -n "${{ secrets.TAUTHADIS_KEYSTORE_PASSWORD }}" ]; then
+            PASS="${{ secrets.TAUTHADIS_KEYSTORE_PASSWORD }}"
+          else
+            PASS=$(openssl rand -base64 24 | tr -d '/+=')
+          fi
+          echo "::add-mask::$PASS"
+          echo "KEYSTORE_PASSWORD=$PASS" >> $GITHUB_ENV
+          echo "KEY_PASSWORD=$PASS" >> $GITHUB_ENV
+          echo "KEY_ALIAS=tauthadis" >> $GITHUB_ENV
+
+          keytool -genkeypair -v \
+            -keystore app/tauthadis-release.keystore \
+            -alias tauthadis \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -storepass "$PASS" \
+            -keypass "$PASS" \
+            -dname "CN=TautHadis, OU=App, O=TautHadis, L=Melaka, S=Melaka, C=MY"
+
+      - name: Sediakan Gradle 8.4
         uses: gradle/actions/setup-gradle@v3
         with:
           gradle-version: '8.4'
 
-      - name: Sediakan Keystore (Tanpa Password Hardcoded)
-        id: keystore
-        env:
-          SECRET_KEYSTORE_PASS: ${{ secrets.DERAP_KEYSTORE_PASSWORD }}
-          SECRET_KEY_PASS: ${{ secrets.DERAP_KEY_PASSWORD }}
-          SECRET_KEY_ALIAS: ${{ secrets.DERAP_KEY_ALIAS }}
-        run: |
-          if [ -z "$SECRET_KEYSTORE_PASS" ]; then
-            GENERATED_PASS=$(openssl rand -base64 24)
-            echo "::add-mask::$GENERATED_PASS"
-            echo "KEYSTORE_PASSWORD=$GENERATED_PASS" >> $GITHUB_ENV
-            echo "KEY_PASSWORD=$GENERATED_PASS" >> $GITHUB_ENV
-          else
-            echo "::add-mask::$SECRET_KEYSTORE_PASS"
-            echo "KEYSTORE_PASSWORD=$SECRET_KEYSTORE_PASS" >> $GITHUB_ENV
-            if [ -z "$SECRET_KEY_PASS" ]; then
-              echo "KEY_PASSWORD=$SECRET_KEYSTORE_PASS" >> $GITHUB_ENV
-            else
-              echo "::add-mask::$SECRET_KEY_PASS"
-              echo "KEY_PASSWORD=$SECRET_KEY_PASS" >> $GITHUB_ENV
-            fi
-          fi
-
-          ALIAS="${SECRET_KEY_ALIAS:-derap-key}"
-          echo "KEY_ALIAS=$ALIAS" >> $GITHUB_ENV
-
-          keytool -genkey -v -keystore app/release.keystore \
-            -alias "$ALIAS" \
-            -keyalg RSA -keysize 2048 -validity 10000 \
-            -storepass "$KEYSTORE_PASSWORD" \
-            -keypass "$KEY_PASSWORD" \
-            -dname "CN=Derap, OU=Nav, O=DerapApp, L=Melaka, S=Melaka, C=MY"
-
-      - name: Bina Release APK
+      - name: Bina APK Release
         run: gradle assembleRelease
 
-      - name: Muat naik APK sebagai Artifact
+      - name: Muat Naik APK ke Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: Derap-Kotlin-Release-APK
-          path: app/build/outputs/apk/release/app-release.apk
+          name: TautHadis-Release-APK
+          path: app/build/outputs/apk/release/*.apk
