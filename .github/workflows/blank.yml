@@ -24,7 +24,7 @@ jobs:
           yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null
           $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-34" "build-tools;34.0.0"
 
-      - name: Jana Projek Android Kotlin (WebView)
+      - name: Konfigurasi Gradle (Sokongan Jetpack Compose)
         run: |
           mkdir -p app/src/main/java/org/tauthadis/app
           mkdir -p app/src/main/res/layout
@@ -67,7 +67,7 @@ jobs:
           }
           EOF
 
-          # app/build.gradle.kts
+          # app/build.gradle.kts (Lengkap dengan Jetpack Compose & Material3)
           cat << 'EOF' > app/build.gradle.kts
           plugins {
               id("com.android.application")
@@ -84,6 +84,14 @@ jobs:
                   targetSdk = 34
                   versionCode = 1
                   versionName = "1.0.0"
+              }
+
+              buildFeatures {
+                  compose = true
+              }
+
+              composeOptions {
+                  kotlinCompilerExtensionVersion = "1.5.10"
               }
 
               signingConfigs {
@@ -120,104 +128,17 @@ jobs:
               implementation("androidx.appcompat:appcompat:1.6.1")
               implementation("com.google.android.material:material:1.11.0")
               implementation("androidx.activity:activity-ktx:1.8.2")
-          }
-          EOF
+              implementation("androidx.activity:activity-compose:1.8.2")
 
-          # AndroidManifest.xml
-          cat << 'EOF' > app/src/main/AndroidManifest.xml
-          <?xml version="1.0" encoding="utf-8"?>
-          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-
-              <uses-permission android:name="android.permission.INTERNET" />
-              <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-
-              <application
-                  android:allowBackup="true"
-                  android:label="Taut Hadis"
-                  android:theme="@style/Theme.AppCompat.Light.NoActionBar"
-                  android:usesCleartextTraffic="true">
-                  <activity
-                      android:name=".MainActivity"
-                      android:exported="true"
-                      android:configChanges="orientation|screenSize|keyboardHidden">
-                      <intent-filter>
-                          <action android:name="android.intent.action.MAIN" />
-                          <category android:name="android.intent.category.LAUNCHER" />
-                      </intent-filter>
-                  </activity>
-              </application>
-          </manifest>
-          EOF
-
-          # MainActivity.kt (Dikemas kini supaya bebas ralat kompilasi Kotlin)
-          cat << 'EOF' > app/src/main/java/org/tauthadis/app/MainActivity.kt
-          package org.tauthadis.app
-
-          import android.annotation.SuppressLint
-          import android.content.Intent
-          import android.graphics.Color
-          import android.os.Bundle
-          import android.webkit.WebResourceRequest
-          import android.webkit.WebSettings
-          import android.webkit.WebView
-          import android.webkit.WebViewClient
-          import androidx.activity.OnBackPressedCallback
-          import androidx.appcompat.app.AppCompatActivity
-
-          class MainActivity : AppCompatActivity() {
-
-              private lateinit var webView: WebView
-              private val targetUrl = "https://tauthadis.ai.studio/"
-
-              @SuppressLint("SetJavaScriptEnabled")
-              override fun onCreate(savedInstanceState: Bundle?) {
-                  super.onCreate(savedInstanceState)
-
-                  webView = WebView(this).apply {
-                      setBackgroundColor(Color.parseColor("#001F3F"))
-                      settings.apply {
-                          javaScriptEnabled = true
-                          domStorageEnabled = true
-                          databaseEnabled = true
-                          cacheMode = WebSettings.LOAD_DEFAULT
-                          loadWithOverviewMode = true
-                          useWideViewPort = true
-                          allowFileAccess = true
-                          mediaPlaybackRequiresUserGesture = false
-                      }
-                      webViewClient = object : WebViewClient() {
-                          override fun shouldOverrideUrlLoading(
-                              view: WebView?,
-                              request: WebResourceRequest?
-                          ): Boolean {
-                              val uri = request?.url ?: return false
-                              val urlString = uri.toString()
-                              if (urlString.startsWith("https://tauthadis.ai.studio")) {
-                                  return false
-                              }
-                              return try {
-                                  startActivity(Intent(Intent.ACTION_VIEW, uri))
-                                  true
-                              } catch (e: Exception) {
-                                  false
-                              }
-                          }
-                      }
-                  }
-
-                  setContentView(webView)
-                  webView.loadUrl(targetUrl)
-
-                  onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-                      override fun handleOnBackPressed() {
-                          if (webView.canGoBack()) {
-                              webView.goBack()
-                          } else {
-                              finish()
-                          }
-                      }
-                  })
-              }
+              // Jetpack Compose BOM & Material3
+              val composeBom = platform("androidx.compose:compose-bom:2024.02.00")
+              implementation(composeBom)
+              implementation("androidx.compose.ui:ui")
+              implementation("androidx.compose.ui:ui-graphics")
+              implementation("androidx.compose.ui:ui-tooling-preview")
+              implementation("androidx.compose.foundation:foundation")
+              implementation("androidx.compose.material3:material3")
+              implementation("androidx.compose.material:material-icons-extended")
           }
           EOF
 
