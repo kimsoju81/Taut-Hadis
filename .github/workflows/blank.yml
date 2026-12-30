@@ -24,9 +24,8 @@ jobs:
           yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null
           $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-34" "build-tools;34.0.0"
 
-      - name: Konfigurasi Gradle (Sokongan Jetpack Compose)
+      - name: Konfigurasi Gradle (Compose + WorkManager + Namespace)
         run: |
-          mkdir -p app/src/main/java/org/tauthadis/app
           mkdir -p app/src/main/res/layout
           mkdir -p app/src/main/res/values
           mkdir -p app/src/main/res/drawable
@@ -67,7 +66,7 @@ jobs:
           }
           EOF
 
-          # app/build.gradle.kts (Lengkap dengan Jetpack Compose & Material3)
+          # app/build.gradle.kts
           cat << 'EOF' > app/build.gradle.kts
           plugins {
               id("com.android.application")
@@ -75,7 +74,7 @@ jobs:
           }
 
           android {
-              namespace = "org.tauthadis.app"
+              namespace = "com.example"
               compileSdk = 34
 
               defaultConfig {
@@ -129,6 +128,9 @@ jobs:
               implementation("com.google.android.material:material:1.11.0")
               implementation("androidx.activity:activity-ktx:1.8.2")
               implementation("androidx.activity:activity-compose:1.8.2")
+
+              // WorkManager (untuk SettingsDatabaseViewModel)
+              implementation("androidx.work:work-runtime-ktx:2.9.0")
 
               // Jetpack Compose BOM & Material3
               val composeBom = platform("androidx.compose:compose-bom:2024.02.00")
