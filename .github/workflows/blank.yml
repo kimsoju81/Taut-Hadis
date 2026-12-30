@@ -19,12 +19,10 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
-      - name: Sediakan Android SDK
-        uses: android-actions/setup-android@v3
-
       - name: Pasang Platform & Build Tools
         run: |
-          sdkmanager "platforms;android-34" "build-tools;34.0.0"
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null
+          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-34" "build-tools;34.0.0"
 
       - name: Jana Projek Android Kotlin (WebView)
         run: |
