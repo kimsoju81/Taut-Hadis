@@ -57,18 +57,31 @@ class OfflineSyncPreferences private constructor(context: Context) {
         _settings.value = readSnapshot()
     }
 
-    private fun readSnapshot(): OfflineSyncSettings = OfflineSyncSettings(
-        studioBaseUrl = prefs.getString(
+    private fun readSnapshot(): OfflineSyncSettings {
+        val rawUrl = prefs.getString(
             KEY_STUDIO_BASE_URL,
             TautHadisStudioSyncRepository.DEFAULT_STUDIO_BASE_URL
-        ).orEmpty().ifBlank { TautHadisStudioSyncRepository.DEFAULT_STUDIO_BASE_URL },
-        backgroundDownloadEnabled = prefs.getBoolean(KEY_BG_DOWNLOAD_ENABLED, true),
-        isInitialFullSyncComplete = prefs.getBoolean(KEY_INITIAL_SYNC_COMPLETE, false),
-        progressPercent = prefs.getInt(KEY_PROGRESS_PERCENT, 0).coerceIn(0, 100),
-        lastStatusMessage = prefs.getString(KEY_LAST_STATUS, "").orEmpty(),
-        lastDiagnosticMessage = prefs.getString(KEY_LAST_DIAGNOSTIC, "").orEmpty(),
-        lastSyncedAt = prefs.getLong(KEY_LAST_SYNCED_AT, 0L)
-    )
+        ).orEmpty().trim()
+        val migratedUrl = if (
+            rawUrl.isBlank() ||
+            rawUrl.equals("https://tauthadis.ai.studio", ignoreCase = true) ||
+            rawUrl.equals("http://tauthadis.ai.studio", ignoreCase = true) ||
+            rawUrl.equals("tauthadis.ai.studio", ignoreCase = true)
+        ) {
+            TautHadisStudioSyncRepository.DEFAULT_STUDIO_BASE_URL
+        } else {
+            rawUrl
+        }
+        return OfflineSyncSettings(
+            studioBaseUrl = migratedUrl,
+            backgroundDownloadEnabled = prefs.getBoolean(KEY_BG_DOWNLOAD_ENABLED, true),
+            isInitialFullSyncComplete = prefs.getBoolean(KEY_INITIAL_SYNC_COMPLETE, false),
+            progressPercent = prefs.getInt(KEY_PROGRESS_PERCENT, 0).coerceIn(0, 100),
+            lastStatusMessage = prefs.getString(KEY_LAST_STATUS, "").orEmpty(),
+            lastDiagnosticMessage = prefs.getString(KEY_LAST_DIAGNOSTIC, "").orEmpty(),
+            lastSyncedAt = prefs.getLong(KEY_LAST_SYNCED_AT, 0L)
+        )
+    }
 
     companion object {
         private const val PREFS_NAME = "taut_hadis_offline_sync_prefs"

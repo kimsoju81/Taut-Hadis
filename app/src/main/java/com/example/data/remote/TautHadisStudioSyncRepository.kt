@@ -927,7 +927,7 @@ class TautHadisStudioSyncRepository(
 
     companion object {
         private const val TAG = "TautHadisStudioSync"
-        const val DEFAULT_STUDIO_BASE_URL = "https://tauthadis.ai.studio"
+        const val DEFAULT_STUDIO_BASE_URL = "https://api.turath.io"
         private const val BROWSER_USER_AGENT =
             "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
 

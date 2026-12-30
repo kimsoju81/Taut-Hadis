@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
+import com.example.data.local.BundledAssetsImporter
 import com.example.data.local.CachedKitabEntryEntity
 import com.example.data.local.ChatRepository
 import com.example.data.local.KitabCatalogData
@@ -72,20 +73,20 @@ class SettingsDatabaseViewModel(
         .map { list -> list.firstOrNull() }
 
     private val databaseStatsFlow = combine(
-        chatRepository.observeCachedBookCount(),
-        chatRepository.observeCachedEntryCount(),
+        chatRepository.observeDownloadedBookCount(),
+        chatRepository.observeDownloadedPageCount(),
         chatRepository.observeCachedEntries(),
-        chatRepository.observeStructuredBookCount(),
+        chatRepository.observeVerifiedStructuredBookCount(),
         combine(
             chatRepository.observeTranslatedBookCount(),
             chatRepository.observeTranslatedPageCount()
         ) { tb, tp -> tb to tp }
-    ) { cachedBooks, cachedEntriesCount, entriesList, structuredBooks, transCounts ->
+    ) { downloadedBooks, downloadedPagesCount, entriesList, verifiedStructures, transCounts ->
         DatabaseCoreSnapshot(
-            cachedBooks = cachedBooks,
-            cachedEntriesCount = cachedEntriesCount,
+            cachedBooks = downloadedBooks,
+            cachedEntriesCount = downloadedPagesCount,
             entriesList = entriesList,
-            structuredBooks = structuredBooks,
+            structuredBooks = verifiedStructures,
             translatedBooks = transCounts.first,
             translatedPages = transCounts.second
         )
@@ -123,7 +124,9 @@ class SettingsDatabaseViewModel(
         workInfoFlow,
         studioStateFlow
     ) { core, workInfo, studio ->
-        val cachedIdsByModule = core.entriesList.groupBy { it.moduleId }
+        val cachedIdsByModule = core.entriesList
+            .filter { it.sourceUrl.isNotBlank() }
+            .groupBy { it.moduleId }
             .mapValues { (_, list) -> list.map { it.bookId }.distinct().size }
 
         val stats = KitabModuleCategory.entries.map { module ->
@@ -145,11 +148,12 @@ class SettingsDatabaseViewModel(
 
         val computedPercent = when {
             isRunning && workerPercent >= 0 -> workerPercent
-            studio.prefs.isInitialFullSyncComplete && core.cachedBooks >= KitabModuleCategory.TOTAL_KITAB_COUNT -> 100
-            studio.prefs.progressPercent > 0 -> studio.prefs.progressPercent
-            else -> ((core.cachedBooks.toFloat() / KitabModuleCategory.TOTAL_KITAB_COUNT.coerceAtLeast(1)) * 100f)
+            core.cachedBooks >= KitabModuleCategory.TOTAL_KITAB_COUNT -> 100
+            core.cachedBooks > 0 -> ((core.cachedBooks.toFloat() / KitabModuleCategory.TOTAL_KITAB_COUNT.coerceAtLeast(1)) * 100f)
                 .toInt()
-                .coerceIn(0, 100)
+                .coerceIn(1, 99)
+            studio.prefs.progressPercent > 0 && isRunning -> studio.prefs.progressPercent
+            else -> 0
         }
 
         val statusTitle = when {
@@ -215,25 +219,49 @@ class SettingsDatabaseViewModel(
         )
 
     /**
-     * Triggered automatically on first app launch and whenever offline data is not yet 100% complete.
-     * Immediately seeds the 110-kitab catalog so offline mode works right away, then runs the
-     * resilient WorkManager background download from tauthadis.ai.studio until 100%.
+     * Triggered automatically on first app launch and whenever offline data is not yet complete.
+     * 1. Imports any JSON files bundled in `app/src/main/assets/data/` (100% offline, zero internet).
+     * 2. Seeds the 110-kitab catalog for offline browsing.
+     * 3. Runs WorkManager sync from Turath.io only if books are still missing.
      */
     fun ensureInitialFullOfflineSync() {
         viewModelScope.launch {
             val prefs = syncPrefs.getSnapshot()
+            val importer = BundledAssetsImporter(app, chatRepository, studioSyncRepository)
+            val assetSummary = runCatching {
+                importer.importBundledDataIfNeeded(force = false)
+            }.getOrNull()
+
+            if (assetSummary != null && !assetSummary.skippedAlreadyImported && assetSummary.totalRecords > 0) {
+                syncPrefs.updateSyncProgress(
+                    percent = 100,
+                    statusMessage = "Data offline terbina dalam (${assetSummary.fileCount} fail JSON, ${assetSummary.totalRecords} rekod) berjaya diimport daripada APK.",
+                    diagnosticMessage = "100% offline dari app/src/main/assets/data/."
+                )
+            }
+
             val cachedCount = chatRepository.getCachedBookCountOnce()
             if (cachedCount < KitabModuleCategory.TOTAL_KITAB_COUNT) {
                 chatRepository.insertCachedEntries(KitabCatalogData.getStarterEntriesForDatabase())
             }
+            val downloadedCount = chatRepository.getDownloadedBookCountOnce()
+            val verifiedStructures = chatRepository.getVerifiedStructuredBookCountOnce()
+            val minTarget = (KitabModuleCategory.TOTAL_KITAB_COUNT * 0.85f).toInt()
             val needsSync = !prefs.isInitialFullSyncComplete ||
-                cachedCount < KitabModuleCategory.TOTAL_KITAB_COUNT
+                downloadedCount < minTarget ||
+                verifiedStructures == 0
 
-            if (needsSync && prefs.backgroundDownloadEnabled) {
+            if (downloadedCount >= minTarget && verifiedStructures > 0) {
+                syncPrefs.updateSyncProgress(
+                    percent = 100,
+                    statusMessage = "Selesai! $downloadedCount/${KitabModuleCategory.TOTAL_KITAB_COUNT} kitab sedia dibaca 100% offline.",
+                    isComplete = true
+                )
+            } else if (needsSync && prefs.backgroundDownloadEnabled) {
                 OfflineKitabSyncWorker.enqueueSync(
                     context = app,
                     studioBaseUrl = prefs.studioBaseUrl,
-                    forceRestart = false
+                    forceRestart = downloadedCount == 0
                 )
             }
         }

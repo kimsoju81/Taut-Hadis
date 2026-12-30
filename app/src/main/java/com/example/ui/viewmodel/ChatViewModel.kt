@@ -348,7 +348,9 @@ class ChatViewModel(
                     remoteHits.forEach { remote ->
                         collectedCitations.add(
                             remote.copy(
-                                turathUrl = "${turathRepository.getBaseUrl()}/book/${remote.bookId}/${remote.pageNumber}"
+                                turathUrl = remote.turathUrl.ifBlank {
+                                    "${TurathRepository.WEB_APP_BASE_URL}/book/${remote.bookId}/${remote.pageNumber}"
+                                }
                             )
                         )
                     }

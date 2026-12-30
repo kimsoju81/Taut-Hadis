@@ -12,6 +12,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.example.data.local.CachedKitabEntryEntity
+import com.example.data.local.CachedPageTranslationEntity
 import com.example.data.local.ChatRepository
 import com.example.data.local.KitabCatalogData
 import com.example.data.local.OfflineSyncPreferences
@@ -20,6 +21,8 @@ import com.example.data.local.TurathDatabase
 import com.example.data.remote.MalayTranslationRepository
 import com.example.data.remote.TautHadisStudioSyncRepository
 import com.example.data.remote.TurathRepository
+import com.example.ui.model.KitabBookStructure
+import com.example.ui.model.TurathPageContent
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -28,11 +31,9 @@ import kotlinx.coroutines.coroutineScope
 import java.util.concurrent.TimeUnit
 
 /**
- * Background CoroutineWorker that executes a 100% full offline synchronization:
- * 1. Discovers & downloads all linked IndexedDB dumps and JSON files from tauthadis.ai.studio.
- * 2. Seeds and enriches all 110 classical books in Room with multi-volume structures (Jilid + Bab/TOC),
- *    untouched Arabic text from tauthadis.ai.studio, and verified open Malay translations (zero fabrication).
- * 3. Automatically retries with exponential backoff if interrupted before reaching 100%.
+ * Background CoroutineWorker that downloads genuine book structures (volumes/TOC)
+ * and real Arabic page content from Turath.io (api.turath.io + files.turath.io CDN),
+ * plus verified open Malay translations, and optional custom JSON/IndexedDB sources.
  */
 class OfflineKitabSyncWorker(
     appContext: Context,
@@ -44,11 +45,12 @@ class OfflineKitabSyncWorker(
         val dao = TurathDatabase.getInstance(applicationContext).turathDao()
         val chatRepository = ChatRepository(dao)
         val studioSyncRepo = TautHadisStudioSyncRepository()
-        val studioBaseUrl = inputData.getString(KEY_STUDIO_URL)
+        val rawStudioUrl = inputData.getString(KEY_STUDIO_URL)
             ?.takeIf { it.isNotBlank() }
             ?: prefs.getSnapshot().studioBaseUrl
-        val normalizedStudioBase = studioSyncRepo.normalizeBaseUrl(studioBaseUrl)
-        val turathRepo = TurathRepository(baseUrlProvider = { normalizedStudioBase })
+        val normalizedApiBase = studioSyncRepo.normalizeBaseUrl(rawStudioUrl)
+        val turathRepo = TurathRepository(baseUrlProvider = { normalizedApiBase })
+        val effectiveApiBase = turathRepo.getBaseUrl()
         val translationRepo = MalayTranslationRepository()
 
         val catalog = KitabCatalogData.all110Kitab
@@ -60,112 +62,99 @@ class OfflineKitabSyncWorker(
                 percent = 2,
                 completedKitab = 0,
                 totalKitab = totalCatalog,
-                status = "Menyambung ke $studioBaseUrl untuk pautan IndexedDB & fail JSON…"
+                status = "Menyambung ke $effectiveApiBase untuk memuat turun $totalCatalog kitab…"
             )
 
-            // Phase 1: Seed 110 starter catalog records so offline mode is instantly usable
+            // Phase 1: Seed 110 starter catalog entries so offline library browsing is always available
             val existingCount = chatRepository.getCachedBookCountOnce()
             if (existingCount < totalCatalog) {
                 chatRepository.insertCachedEntries(KitabCatalogData.getStarterEntriesForDatabase())
             }
 
-            // Phase 2: Discover and download ALL linked IndexedDB / JSON files from tauthadis.ai.studio
-            val discovery = studioSyncRepo.discoverLinkedSources(studioBaseUrl)
-            prefs.updateSyncProgress(
-                percent = 8,
-                statusMessage = discovery.diagnosticMessage,
-                diagnosticMessage = discovery.diagnosticMessage
-            )
+            // Phase 2: Only scan custom non-Turath HTTP URLs for IndexedDB / JSON dumps
+            var customImportedRecords = 0
+            val isDefaultTurathHost = effectiveApiBase.contains("api.turath.io", ignoreCase = true) ||
+                effectiveApiBase.contains("files.turath.io", ignoreCase = true)
 
-            var studioImportedRecords = 0
-            val downloadedBookIdsFromStudio = mutableSetOf<Int>()
-
-            if (discovery.discoveredLinks.isNotEmpty()) {
-                val now = System.currentTimeMillis()
-                chatRepository.upsertSyncedJsonSources(
-                    discovery.discoveredLinks.map { link ->
-                        SyncedJsonSourceEntity(
-                            url = link.url,
-                            fileName = link.fileName,
-                            sourceType = link.sourceType,
-                            status = "DISCOVERED",
-                            recordCount = 0,
-                            syncedAt = now
-                        )
-                    }
+            if (!isDefaultTurathHost) {
+                val discovery = studioSyncRepo.discoverLinkedSources(rawStudioUrl)
+                prefs.updateSyncProgress(
+                    percent = 5,
+                    statusMessage = discovery.diagnosticMessage,
+                    diagnosticMessage = discovery.diagnosticMessage
                 )
-
-                val queue = ArrayDeque(discovery.discoveredLinks.map { it.url to it.sourceType })
-                val visited = mutableSetOf<String>()
-                var processedUrls = 0
-
-                while (queue.isNotEmpty() && visited.size < MAX_STUDIO_JSON_FILES) {
-                    val (url, srcType) = queue.removeFirst()
-                    if (!visited.add(url)) continue
-                    val fileName = url.substringAfterLast('/').substringBefore('?').ifBlank { "data.json" }
-
-                    reportProgress(
-                        prefs = prefs,
-                        percent = (8 + ((processedUrls.toFloat() / maxOf(visited.size + queue.size, 1)) * 22f)).toInt().coerceIn(8, 30),
-                        completedKitab = downloadedBookIdsFromStudio.size,
-                        totalKitab = totalCatalog,
-                        status = "Memuat turun JSON tauthadis.ai.studio: $fileName"
+                if (discovery.discoveredLinks.isNotEmpty()) {
+                    val now = System.currentTimeMillis()
+                    chatRepository.upsertSyncedJsonSources(
+                        discovery.discoveredLinks.map { link ->
+                            SyncedJsonSourceEntity(
+                                url = link.url,
+                                fileName = link.fileName,
+                                sourceType = link.sourceType,
+                                status = "DISCOVERED",
+                                recordCount = 0,
+                                syncedAt = now
+                            )
+                        }
                     )
 
-                    val downloadResult = studioSyncRepo.downloadAndParseJsonUrl(url)
-                    downloadResult.onSuccess { bundle ->
-                        if (bundle.structures.isNotEmpty()) {
-                            chatRepository.saveBookStructures(bundle.structures)
-                            bundle.structures.forEach { downloadedBookIdsFromStudio.add(it.bookId) }
-                        }
-                        if (bundle.entries.isNotEmpty()) {
-                            chatRepository.insertCachedEntries(bundle.entries)
-                            bundle.entries.forEach { downloadedBookIdsFromStudio.add(it.bookId) }
-                        }
-                        if (bundle.translations.isNotEmpty()) {
-                            chatRepository.savePageTranslations(bundle.translations)
-                        }
-                        studioImportedRecords += bundle.totalRecords
+                    val queue = ArrayDeque(discovery.discoveredLinks.map { it.url to it.sourceType })
+                    val visited = mutableSetOf<String>()
 
-                        chatRepository.upsertSyncedJsonSource(
-                            SyncedJsonSourceEntity(
-                                url = url,
-                                fileName = fileName,
-                                sourceType = srcType,
-                                status = "DOWNLOADED",
-                                recordCount = bundle.totalRecords,
-                                lastError = "",
-                                syncedAt = System.currentTimeMillis()
-                            )
-                        )
+                    while (queue.isNotEmpty() && visited.size < MAX_STUDIO_JSON_FILES) {
+                        val (url, srcType) = queue.removeFirst()
+                        if (!visited.add(url)) continue
+                        val fileName = url.substringAfterLast('/').substringBefore('?').ifBlank { "data.json" }
 
-                        // Queue any child JSON URLs referenced in manifests
-                        bundle.childJsonUrls.forEach { childUrl ->
-                            if (childUrl !in visited) {
-                                queue.addLast(childUrl to "KITAB_JSON")
+                        val downloadResult = studioSyncRepo.downloadAndParseJsonUrl(url)
+                        downloadResult.onSuccess { bundle ->
+                            if (bundle.structures.isNotEmpty()) {
+                                chatRepository.saveBookStructures(bundle.structures)
                             }
-                        }
-                    }.onFailure { err ->
-                        chatRepository.upsertSyncedJsonSource(
-                            SyncedJsonSourceEntity(
-                                url = url,
-                                fileName = fileName,
-                                sourceType = srcType,
-                                status = "FAILED",
-                                recordCount = 0,
-                                lastError = err.message ?: "Gagal memuat turun fail JSON",
-                                syncedAt = System.currentTimeMillis()
+                            if (bundle.entries.isNotEmpty()) {
+                                chatRepository.insertCachedEntries(bundle.entries)
+                            }
+                            if (bundle.translations.isNotEmpty()) {
+                                chatRepository.savePageTranslations(bundle.translations)
+                            }
+                            customImportedRecords += bundle.totalRecords
+                            chatRepository.upsertSyncedJsonSource(
+                                SyncedJsonSourceEntity(
+                                    url = url,
+                                    fileName = fileName,
+                                    sourceType = srcType,
+                                    status = "DOWNLOADED",
+                                    recordCount = bundle.totalRecords,
+                                    lastError = "",
+                                    syncedAt = System.currentTimeMillis()
+                                )
                             )
-                        )
+                            bundle.childJsonUrls.forEach { childUrl ->
+                                if (childUrl !in visited) queue.addLast(childUrl to "KITAB_JSON")
+                            }
+                        }.onFailure { err ->
+                            chatRepository.upsertSyncedJsonSource(
+                                SyncedJsonSourceEntity(
+                                    url = url,
+                                    fileName = fileName,
+                                    sourceType = srcType,
+                                    status = "FAILED",
+                                    recordCount = 0,
+                                    lastError = err.message ?: "Gagal memuat turun fail JSON",
+                                    syncedAt = System.currentTimeMillis()
+                                )
+                            )
+                        }
                     }
-                    processedUrls++
                 }
             }
 
-            // Phase 3: Complete 100% of all 110 kitab (full multi-volume TOC structure + untouched Arabic + verified Malay translations)
-            val batchSize = 5
+            // Phase 3: Download real structures (volumes/TOC) + real Arabic pages + verified Malay translations
+            val batchSize = 4
             var processedBooks = 0
-            var verifiedStructuresCount = 0
+            var newlyDownloadedBooks = 0
+            var failedBooks = 0
+            var totalPagesDownloaded = 0
 
             for (chunk in catalog.chunked(batchSize)) {
                 val batchResults = coroutineScope {
@@ -173,92 +162,157 @@ class OfflineKitabSyncWorker(
                         async(Dispatchers.IO) {
                             val bookId = item.turathBookIdHint
 
-                            // Only skip remote structure fetch if a verified full multi-volume structure already exists
+                            val existingEntries = chatRepository.getCachedEntriesForBook(bookId)
+                            val realExistingPages = existingEntries.filter {
+                                it.sourceUrl.isNotBlank() && it.arabicExcerpt.length > 80
+                            }
                             val existingStructure = chatRepository.getBookStructure(bookId)
-                            val activeStructure = if (
-                                existingStructure != null &&
+                            val hasVerifiedStructure = existingStructure != null &&
                                 existingStructure.isRemoteVerified &&
                                 existingStructure.volumes.isNotEmpty() &&
                                 existingStructure.tocTree.none { it.id.startsWith("fb_") }
-                            ) {
-                                turathRepo.registerResolvedBookId(bookId, existingStructure.resolvedBookId)
+
+                            if (hasVerifiedStructure && realExistingPages.size >= MIN_REAL_PAGES_PER_BOOK) {
+                                turathRepo.registerResolvedBookId(bookId, existingStructure!!.resolvedBookId)
+                                return@async BookSyncResult(
+                                    entries = emptyList(),
+                                    translations = emptyList(),
+                                    hasRealContent = true,
+                                    hasVerifiedStructure = true,
+                                    pagesFetched = 0
+                                )
+                            }
+
+                            // Step A: Resolve verified book structure (volumes + TOC)
+                            var activeStructure: KitabBookStructure? = if (hasVerifiedStructure) {
+                                turathRepo.registerResolvedBookId(bookId, existingStructure!!.resolvedBookId)
                                 existingStructure
                             } else {
                                 runCatching {
-                                    val structure = turathRepo.getBookStructure(bookId, item)
-                                    if (structure.isRemoteVerified) {
+                                    val fetched = turathRepo.getBookStructure(bookId, item)
+                                    if (fetched.isRemoteVerified) {
                                         chatRepository.saveBookStructure(
-                                            structure = structure,
-                                            sourceUrl = "$normalizedStudioBase/book/${structure.resolvedBookId}"
+                                            structure = fetched,
+                                            sourceUrl = "${TurathRepository.WEB_APP_BASE_URL}/book/${fetched.resolvedBookId}"
                                         )
                                     }
-                                    structure
+                                    fetched
                                 }.onFailure {
                                     if (it is CancellationException) throw it
                                 }.getOrNull()
                             }
 
                             val effectiveBookId = activeStructure?.resolvedBookId ?: bookId
-                            val structureVerified = activeStructure?.isRemoteVerified == true
+                            turathRepo.registerResolvedBookId(bookId, effectiveBookId)
 
-                            // Preserve richer page imported from tauthadis.ai.studio if present
-                            val existingPage1 = chatRepository.getCachedEntryForBookPage(bookId, 1)
-                            val alreadyRichFromStudio = existingPage1 != null &&
-                                existingPage1.sourceUrl.contains("tauthadis", ignoreCase = true) &&
-                                existingPage1.arabicExcerpt.length > 150
-
-                            if (alreadyRichFromStudio) {
-                                return@async Triple(null, emptyList<com.example.data.local.CachedPageTranslationEntity>(), structureVerified)
-                            }
-
-                            val remotePage = runCatching {
-                                turathRepo.getPage(effectiveBookId, 1).getOrNull()
+                            // Step B: Download genuine Arabic pages via fast files.turath.io CDN JSON (<= 8 MB)
+                            // with graceful fallback to api.turath.io/page API for large multi-volume books.
+                            val fetchedPages = mutableListOf<TurathPageContent>()
+                            val cdnPayload = runCatching {
+                                turathRepo.fetchBookPagesFromCdnJson(
+                                    bookId = effectiveBookId,
+                                    maxPagesToExtract = PAGES_FROM_CDN_JSON
+                                )
                             }.onFailure {
                                 if (it is CancellationException) throw it
                             }.getOrNull()
 
-                            val arabicUntouched = remotePage?.text?.ifBlank {
-                                item.starterArabicExcerpt
-                            } ?: existingPage1?.arabicExcerpt?.ifBlank {
-                                item.starterArabicExcerpt
-                            } ?: item.starterArabicExcerpt
+                            if (cdnPayload != null) {
+                                val (cdnInfo, cdnPages) = cdnPayload
+                                if (cdnInfo != null && activeStructure?.isRemoteVerified != true) {
+                                    val verifiedStruct = KitabBookStructure(
+                                        bookId = bookId,
+                                        resolvedBookId = cdnInfo.bookId,
+                                        titleArabic = cdnInfo.titleArabic.ifBlank { item.titleArabic },
+                                        titleMalay = item.titleMalay,
+                                        author = cdnInfo.authorArabic.ifBlank { item.author },
+                                        totalPages = cdnInfo.totalPages.coerceAtLeast(1),
+                                        tocTree = cdnInfo.tocTree,
+                                        volumes = cdnInfo.volumes,
+                                        flatToc = flattenToc(cdnInfo.tocTree),
+                                        isRemoteVerified = cdnInfo.totalPages > 1 || cdnInfo.tocTree.isNotEmpty()
+                                    )
+                                    if (verifiedStruct.isRemoteVerified) {
+                                        chatRepository.saveBookStructure(
+                                            structure = verifiedStruct,
+                                            sourceUrl = "${TurathRepository.FILES_CDN_BASE_URL}/books-v3/${cdnInfo.bookId}.json"
+                                        )
+                                        activeStructure = verifiedStruct
+                                    }
+                                }
+                                fetchedPages.addAll(cdnPages)
+                            }
 
+                            if (fetchedPages.isEmpty()) {
+                                val maxPg = (activeStructure?.totalPages ?: 1).coerceAtLeast(1)
+                                val targetPages = (1..minOf(FALLBACK_API_PAGES_PER_BOOK, maxPg)).toList()
+                                val apiPages = coroutineScope {
+                                    targetPages.map { pg ->
+                                        async(Dispatchers.IO) {
+                                            runCatching { turathRepo.getPage(effectiveBookId, pg).getOrNull() }
+                                                .onFailure { if (it is CancellationException) throw it }
+                                                .getOrNull()
+                                        }
+                                    }.awaitAll().filterNotNull()
+                                }
+                                fetchedPages.addAll(apiPages)
+                            }
+
+                            val page1Arabic = fetchedPages.firstOrNull { it.pageNumber == 1 }?.text
+                                ?: fetchedPages.firstOrNull()?.text
+                                ?: item.starterArabicExcerpt
+
+                            // Step C: Fetch verified Malay translations for books with open scholarly editions
                             val verifiedTranslations = runCatching {
                                 translationRepo.fetchInitialOfflineTranslationsForBook(
                                     item = item,
-                                    page1ArabicText = arabicUntouched
+                                    page1ArabicText = page1Arabic
                                 )
                             }.onFailure {
                                 if (it is CancellationException) throw it
                             }.getOrDefault(emptyList())
 
-                            val page1Translation = verifiedTranslations.firstOrNull { it.pageNumber == 1 }
-                            val entity = CachedKitabEntryEntity(
-                                bookId = bookId,
-                                moduleId = item.module.id,
-                                bookTitle = item.titleMalay,
-                                bookTitleArabic = remotePage?.bookTitle?.ifBlank { item.titleArabic } ?: item.titleArabic,
-                                authorName = remotePage?.authorName?.ifBlank { item.author } ?: item.author,
-                                pageNumber = 1,
-                                volume = remotePage?.volume.orEmpty().ifBlank { "1" },
-                                heading = remotePage?.heading.orEmpty(),
-                                arabicExcerpt = arabicUntouched,
-                                malaySummary = item.starterMalaySummary,
-                                malayTranslation = page1Translation?.malayTranslation
-                                    ?: existingPage1?.malayTranslation.orEmpty(),
-                                translationSource = page1Translation?.sourceLabel
-                                    ?: existingPage1?.translationSource.orEmpty(),
-                                keywords = item.keywords,
-                                sourceUrl = if (remotePage != null) "$normalizedStudioBase/book/$effectiveBookId/1" else existingPage1?.sourceUrl.orEmpty()
+                            val transMap = verifiedTranslations.associateBy { it.pageNumber }
+
+                            val entriesToPersist = fetchedPages.map { pg ->
+                                val trans = transMap[pg.pageNumber]
+                                CachedKitabEntryEntity(
+                                    bookId = bookId,
+                                    moduleId = item.module.id,
+                                    bookTitle = item.titleMalay,
+                                    bookTitleArabic = pg.bookTitle.ifBlank { item.titleArabic },
+                                    authorName = pg.authorName.ifBlank { item.author },
+                                    pageNumber = pg.pageNumber,
+                                    volume = pg.volume.ifBlank { "1" },
+                                    heading = pg.heading,
+                                    arabicExcerpt = pg.text,
+                                    malaySummary = item.starterMalaySummary,
+                                    malayTranslation = trans?.malayTranslation.orEmpty(),
+                                    translationSource = trans?.sourceLabel.orEmpty(),
+                                    keywords = item.keywords,
+                                    sourceUrl = pg.turathUrl.ifBlank { "${TurathRepository.WEB_APP_BASE_URL}/book/$effectiveBookId/${pg.pageNumber}" }
+                                )
+                            }
+
+                            val structureOk = activeStructure?.isRemoteVerified == true
+                            val contentOk = entriesToPersist.isNotEmpty() || realExistingPages.isNotEmpty()
+                            BookSyncResult(
+                                entries = entriesToPersist,
+                                translations = verifiedTranslations,
+                                hasRealContent = contentOk,
+                                hasVerifiedStructure = structureOk,
+                                pagesFetched = entriesToPersist.size
                             )
-                            Triple(entity, verifiedTranslations, structureVerified)
                         }
                     }.awaitAll()
                 }
 
-                val entriesToSave = batchResults.mapNotNull { it.first }
-                val translationsToSave = batchResults.flatMap { it.second }
-                verifiedStructuresCount += batchResults.count { it.third }
+                val entriesToSave = batchResults.flatMap { it.entries }
+                val translationsToSave = batchResults.flatMap { it.translations }
+                newlyDownloadedBooks += batchResults.count { it.hasRealContent }
+                failedBooks += batchResults.count { !it.hasRealContent }
+                totalPagesDownloaded += batchResults.sumOf { it.pagesFetched }
+
                 if (entriesToSave.isNotEmpty()) {
                     chatRepository.insertCachedEntries(entriesToSave)
                 }
@@ -267,38 +321,69 @@ class OfflineKitabSyncWorker(
                 }
 
                 processedBooks += chunk.size
-                val overallPercent = (30 + ((processedBooks.toFloat() / totalCatalog.coerceAtLeast(1)) * 70f))
+                val overallPercent = (5 + ((processedBooks.toFloat() / totalCatalog.coerceAtLeast(1)) * 95f))
                     .toInt()
-                    .coerceIn(30, 99)
+                    .coerceIn(5, 99)
 
                 reportProgress(
                     prefs = prefs,
                     percent = overallPercent,
-                    completedKitab = processedBooks,
+                    completedKitab = newlyDownloadedBooks,
                     totalKitab = totalCatalog,
-                    status = "Melengkapkan 100% kitab offline ($processedBooks/$totalCatalog · $verifiedStructuresCount berjilid sahih): ${chunk.lastOrNull()?.titleMalay.orEmpty()}"
+                    status = "Memuat turun kitab Turath.io ($processedBooks/$totalCatalog · $newlyDownloadedBooks berjaya · +$totalPagesDownloaded halaman): ${chunk.lastOrNull()?.titleMalay.orEmpty()}"
                 )
             }
 
-            val finalBooks = chatRepository.getCachedBookCountOnce()
+            val finalDownloadedBooks = chatRepository.getDownloadedBookCountOnce()
+            val finalVerifiedStructures = chatRepository.getVerifiedStructuredBookCountOnce()
             val finalTranslated = chatRepository.getTranslatedBookCountOnce()
+
+            // Honesty check: if ZERO books actually downloaded real content, fail & retry instead of faking 100%!
+            if (finalDownloadedBooks == 0 && finalVerifiedStructures == 0) {
+                val errMsg = "Gagal memuat turun isi kitab daripada $effectiveApiBase. Sila pastikan sambungan internet aktif dan cuba semula."
+                prefs.updateSyncProgress(
+                    percent = 0,
+                    statusMessage = errMsg,
+                    diagnosticMessage = errMsg,
+                    isComplete = false
+                )
+                return if (runAttemptCount < 5 && prefs.getSnapshot().backgroundDownloadEnabled) {
+                    Result.retry()
+                } else {
+                    Result.failure(workDataOf(PROGRESS_STATUS to errMsg))
+                }
+            }
+
+            val actualPct = ((finalDownloadedBooks.toFloat() / totalCatalog.coerceAtLeast(1)) * 100f)
+                .toInt()
+                .coerceIn(1, 100)
+            val isTrulyComplete = finalDownloadedBooks >= (totalCatalog * 0.85f).toInt()
             val finalStatus = buildString {
-                append("Selesai 100%! $finalBooks/$totalCatalog kitab disimpan offline ($verifiedStructuresCount struktur jilid/bab penuh dari tauthadis.ai.studio)")
-                if (studioImportedRecords > 0) {
-                    append(" · $studioImportedRecords rekod JSON tauthadis.ai.studio")
+                if (isTrulyComplete) {
+                    append("Selesai! ")
+                } else {
+                    append("Separa selesai ($actualPct%): ")
+                }
+                append("$finalDownloadedBooks/$totalCatalog kitab mengandungi teks sebenar · $finalVerifiedStructures struktur jilid/bab penuh")
+                if (customImportedRecords > 0) {
+                    append(" · $customImportedRecords rekod JSON tersuai")
+                }
+                if (failedBooks > 0) {
+                    append(" · $failedBooks gagal dimuat")
                 }
                 append(" · $finalTranslated kitab terjemahan BM rasmi.")
             }
 
             prefs.updateSyncProgress(
-                percent = 100,
+                percent = if (isTrulyComplete) 100 else actualPct,
                 statusMessage = finalStatus,
-                isComplete = finalBooks >= totalCatalog && verifiedStructuresCount > 0
+                diagnosticMessage = finalStatus,
+                isComplete = isTrulyComplete
             )
             setProgress(
                 workDataOf(
-                    PROGRESS_PERCENT to 100,
-                    PROGRESS_COMPLETED to totalCatalog,
+                    PROGRESS_PERCENT to if (isTrulyComplete) 100 else actualPct,
+                    PROGRESS_COMPLETED to finalDownloadedBooks,
                     PROGRESS_TOTAL to totalCatalog,
                     PROGRESS_STATUS to finalStatus
                 )
@@ -308,11 +393,11 @@ class OfflineKitabSyncWorker(
             throw e
         } catch (e: Exception) {
             Log.w(TAG, "Offline sync worker interrupted; scheduling background retry", e)
-            val currentBooks = runCatching { chatRepository.getCachedBookCountOnce() }.getOrDefault(0)
-            val pct = ((currentBooks.toFloat() / totalCatalog.coerceAtLeast(1)) * 100f).toInt().coerceIn(0, 99)
+            val currentDownloaded = runCatching { chatRepository.getDownloadedBookCountOnce() }.getOrDefault(0)
+            val pct = ((currentDownloaded.toFloat() / totalCatalog.coerceAtLeast(1)) * 100f).toInt().coerceIn(0, 99)
             prefs.updateSyncProgress(
                 percent = pct,
-                statusMessage = "Muat turun tergendala ($pct%). Akan disambung automatik di latar belakang apabila internet stabil.",
+                statusMessage = "Muat turun tergendala ($pct%). Akan disambung automatik apabila internet stabil.",
                 isComplete = false
             )
             return if (runAttemptCount < 6 && prefs.getSnapshot().backgroundDownloadEnabled) {
@@ -321,6 +406,26 @@ class OfflineKitabSyncWorker(
                 Result.failure(workDataOf(PROGRESS_STATUS to (e.localizedMessage ?: "Ralat rangkaian.")))
             }
         }
+    }
+
+    private data class BookSyncResult(
+        val entries: List<CachedKitabEntryEntity>,
+        val translations: List<CachedPageTranslationEntity>,
+        val hasRealContent: Boolean,
+        val hasVerifiedStructure: Boolean,
+        val pagesFetched: Int
+    )
+
+    private fun flattenToc(items: List<com.example.ui.model.KitabTocItem>): List<com.example.ui.model.KitabTocItem> {
+        val out = mutableListOf<com.example.ui.model.KitabTocItem>()
+        fun walk(list: List<com.example.ui.model.KitabTocItem>) {
+            for (item in list) {
+                out.add(item)
+                if (item.children.isNotEmpty()) walk(item.children)
+            }
+        }
+        walk(items)
+        return out
     }
 
     private suspend fun reportProgress(
@@ -350,6 +455,9 @@ class OfflineKitabSyncWorker(
         const val PROGRESS_TOTAL = "progress_total"
         const val PROGRESS_STATUS = "progress_status"
         private const val MAX_STUDIO_JSON_FILES = 250
+        private const val MIN_REAL_PAGES_PER_BOOK = 3
+        private const val PAGES_FROM_CDN_JSON = 15
+        private const val FALLBACK_API_PAGES_PER_BOOK = 5
 
         fun enqueueSync(
             context: Context,

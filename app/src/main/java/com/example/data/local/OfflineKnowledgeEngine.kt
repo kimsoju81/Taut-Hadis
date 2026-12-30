@@ -75,6 +75,19 @@ object OfflineKnowledgeEngine {
         return expanded
     }
 
+    fun extractArabicQueriesForRemoteSearch(rawQuery: String): List<String> {
+        val trimmed = rawQuery.trim()
+        if (trimmed.isBlank()) return emptyList()
+        val hasArabic = trimmed.any { ch -> ch.code in 0x0600..0x06FF || ch.code in 0xFB50..0xFDFF }
+        if (hasArabic) return listOf(trimmed)
+
+        val tokens = expandSearchTokens(trimmed)
+        val arabicMatches = tokens.filter { token ->
+            token.any { ch -> ch.code in 0x0600..0x06FF || ch.code in 0xFB50..0xFDFF }
+        }.distinct()
+        return arabicMatches.take(3)
+    }
+
     fun searchLocalEntries(
         rawQuery: String,
         cachedEntries: List<CachedKitabEntryEntity>,
@@ -96,6 +109,9 @@ object OfflineKnowledgeEngine {
                 append(entry.bookTitle.lowercase()).append(' ')
                 append(entry.bookTitleArabic.lowercase()).append(' ')
                 append(entry.authorName.lowercase()).append(' ')
+                if (entry.heading.isNotBlank()) {
+                    append(entry.heading.lowercase()).append(' ')
+                }
                 append(entry.malaySummary.lowercase()).append(' ')
                 if (entry.malayTranslation.isNotBlank()) {
                     append(entry.malayTranslation.lowercase()).append(' ')
@@ -110,6 +126,7 @@ object OfflineKnowledgeEngine {
                 if (haystack.contains(token)) {
                     score += if (entry.keywords.lowercase().contains(token)) 5 else 3
                     if (entry.bookTitle.lowercase().contains(token)) score += 3
+                    if (entry.heading.lowercase().contains(token)) score += 2
                 } else if (token.length >= 5) {
                     // Typo tolerance against individual keyword tokens
                     val keywordParts = entry.keywords.lowercase().split(',', ' ')
@@ -117,6 +134,11 @@ object OfflineKnowledgeEngine {
                         score += 2
                     }
                 }
+            }
+
+            // Rank genuinely downloaded full pages ahead of tiny starter catalog stubs
+            if (score > 0 && entry.sourceUrl.isNotBlank()) {
+                score += 4
             }
 
             // Syafi'i school bonus when Kami Jawab mode prioritizes Mazhab Syafi'i

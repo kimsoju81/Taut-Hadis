@@ -139,6 +139,12 @@ class ChatRepository(
 
     fun observeCachedEntryCount(): Flow<Int> = dao.observeCachedEntryCount()
 
+    fun observeDownloadedBookCount(): Flow<Int> = dao.observeDownloadedBookCount()
+
+    suspend fun getDownloadedBookCountOnce(): Int = dao.getDownloadedBookCountOnce()
+
+    fun observeDownloadedPageCount(): Flow<Int> = dao.observeDownloadedPageCount()
+
     fun observeCachedEntries(): Flow<List<CachedKitabEntryEntity>> = dao.observeCachedEntries()
 
     suspend fun getCachedBookCountOnce(): Int = dao.getCachedBookCountOnce()
@@ -203,6 +209,10 @@ class ChatRepository(
     suspend fun getTranslatedBookCountOnce(): Int = dao.getTranslatedBookCountOnce()
 
     fun observeStructuredBookCount(): Flow<Int> = dao.observeStructuredBookCount()
+
+    fun observeVerifiedStructuredBookCount(): Flow<Int> = dao.observeVerifiedStructuredBookCount()
+
+    suspend fun getVerifiedStructuredBookCountOnce(): Int = dao.getVerifiedStructuredBookCountOnce()
 
     suspend fun saveBookStructure(structure: com.example.ui.model.KitabBookStructure, sourceUrl: String = "") {
         dao.insertBookStructure(

@@ -50,8 +50,8 @@ class BookmarksViewModel(
     val uiState: StateFlow<BookmarksUiState> = combine(
         filterFlow,
         chatRepository.observeBookmarks(),
-        chatRepository.observeCachedBookCount(),
-        chatRepository.observeCachedEntryCount()
+        chatRepository.observeDownloadedBookCount(),
+        chatRepository.observeDownloadedPageCount()
     ) { (subTab, query, module), bookmarks, cachedKitabCount, cachedEntryCount ->
         val trimmed = query.trim().lowercase()
         val filteredShelf = KitabCatalogData.all110Kitab.filter { kitab ->

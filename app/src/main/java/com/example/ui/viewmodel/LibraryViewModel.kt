@@ -66,8 +66,8 @@ class LibraryViewModel(
         chatRepository.observeBookmarks().map { list ->
             list.map { "${it.bookId}_${it.pageNumber}" }.toSet()
         },
-        chatRepository.observeCachedBookCount(),
-        chatRepository.observeCachedEntryCount()
+        chatRepository.observeDownloadedBookCount(),
+        chatRepository.observeDownloadedPageCount()
     ) { values ->
         @Suppress("UNCHECKED_CAST")
         val query = values[0] as String
@@ -137,31 +137,39 @@ class LibraryViewModel(
                 )
             }
 
-            // 2. Attempt live tauthadis.ai.studio search and merge
+            // 2. Attempt live Turath.io API search (expanding Malay queries to Arabic equivalents) and merge
             try {
+                val arabicExpansions = OfflineKnowledgeEngine.extractArabicQueriesForRemoteSearch(targetQuery)
+                val remoteQueries = (arabicExpansions + listOf(targetQuery)).distinct().take(3)
                 val remoteHits = turathRepository.searchAcrossTurath(
-                    queries = listOf(targetQuery),
+                    queries = remoteQueries,
                     maxTotalResults = 15
                 )
                 val merged = (remoteHits + localHits)
                     .distinctBy { "${it.bookId}_${it.pageNumber}" }
+                val note = if (remoteHits.isEmpty() && localHits.isNotEmpty()) {
+                    "Memaparkan hasil daripada simpanan luar talian (Room). Pastikan sambungan internet aktif untuk carian penuh Turath.io."
+                } else {
+                    null
+                }
                 _searchState.value = LibrarySearchState.Results(
                     query = targetQuery,
-                    hits = merged
+                    hits = merged,
+                    offlineNote = note
                 )
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.w(TAG, "Remote tauthadis.ai.studio search unavailable; serving local Room hits", e)
+                Log.w(TAG, "Remote Turath.io search unavailable; serving local Room hits", e)
                 if (localHits.isNotEmpty()) {
                     _searchState.value = LibrarySearchState.Results(
                         query = targetQuery,
                         hits = localHits,
-                        offlineNote = "Memaparkan hasil daripada Simpanan Luar Talian (Room) kerana sambungan tauthadis.ai.studio terhad."
+                        offlineNote = "Memaparkan hasil daripada Simpanan Luar Talian (Room) kerana sambungan Turath.io terhad."
                     )
                 } else {
                     _searchState.value = LibrarySearchState.Error(
-                        e.localizedMessage ?: "Tiada padanan setempat dan sambungan tauthadis.ai.studio gagal."
+                        e.localizedMessage ?: "Tiada padanan setempat dan sambungan Turath.io gagal."
                     )
                 }
             }

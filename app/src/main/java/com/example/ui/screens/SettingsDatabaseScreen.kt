@@ -223,14 +223,16 @@ fun SettingsDatabaseScreen(
                                 exportJsonLauncher.launch("tauthadis_indexeddb_backup.json")
                             },
                             onOpenStudioWeb = {
-                                val target = studioUrlInput.trim().ifBlank { "https://tauthadis.ai.studio" }
-                                val safeUrl = if (target.startsWith("http://", true) || target.startsWith("https://", true)) {
+                                val target = studioUrlInput.trim().ifBlank { "https://app.turath.io" }
+                                val openUrl = if (target.contains("api.turath.io", ignoreCase = true)) {
+                                    "https://app.turath.io"
+                                } else if (target.startsWith("http://", true) || target.startsWith("https://", true)) {
                                     target
                                 } else {
                                     "https://$target"
                                 }
                                 runCatching {
-                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(safeUrl)))
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(openUrl)))
                                 }
                             }
                         )
@@ -333,7 +335,7 @@ private fun OfflineRoomSyncCard(
                         style = MaterialTheme.typography.titleMedium
                     )
                     Text(
-                        text = "Tersimpan: ${uiState.cachedKitabCount}/${uiState.totalKitabTarget} kitab · ${uiState.cachedEntryCount} rekod · ${uiState.structuredKitabCount} struktur jilid/bab",
+                        text = "Dimuat turun: ${uiState.cachedKitabCount}/${uiState.totalKitabTarget} kitab · ${uiState.cachedEntryCount} halaman sebenar · ${uiState.structuredKitabCount} struktur jilid/bab",
                         style = MaterialTheme.typography.bodySmall.copy(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -447,9 +449,9 @@ private fun OfflineRoomSyncCard(
                         uiState.isWaitingForNetwork ->
                             "Menunggu Internet (Latar Belakang Aktif)…"
                         uiState.isInitialFullSyncComplete ->
-                            "Muat Turun Semula 100% dari tauthadis.ai.studio"
+                            "Muat Turun Semula 100% dari Turath.io"
                         else ->
-                            "Muat Turun Semua Kitab 100% Sekarang"
+                            "Muat Turun Semua Kitab Sekarang"
                     }
                 )
             }
@@ -506,8 +508,8 @@ private fun TautHadisStudioJsonCard(
                 value = studioUrlInput,
                 onValueChange = onStudioUrlChange,
                 singleLine = true,
-                label = { Text("Pautan tauthadis.ai.studio / URL Fail JSON") },
-                placeholder = { Text("https://tauthadis.ai.studio") },
+                label = { Text("Pelayan API Turath.io / URL Fail JSON") },
+                placeholder = { Text("https://api.turath.io") },
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("studio_url_input")

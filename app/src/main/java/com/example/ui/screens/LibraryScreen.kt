@@ -109,7 +109,7 @@ fun LibraryScreen(
                             style = MaterialTheme.typography.titleLarge
                         )
                         Text(
-                            text = "Carian rentas 10 modul muktabar & tauthadis.ai.studio",
+                            text = "Carian rentas 10 modul muktabar & Turath.io",
                             style = MaterialTheme.typography.bodySmall.copy(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -220,7 +220,7 @@ fun LibraryScreen(
                                     ) {
                                         CircularProgressIndicator()
                                         Text(
-                                            text = "Mencari merentas 110 kitab & tauthadis.ai.studio…",
+                                            text = "Mencari merentas 110 kitab & Turath.io…",
                                             style = MaterialTheme.typography.bodyMedium
                                         )
                                     }
@@ -470,7 +470,7 @@ private fun CatalogKitabCard(
                         .weight(1f)
                         .minimumInteractiveComponentSize()
                 ) {
-                    Text("Cari tauthadis.ai.studio")
+                    Text("Cari Turath.io")
                 }
             }
         }

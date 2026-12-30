@@ -80,6 +80,15 @@ interface TurathDao {
     @Query("SELECT COUNT(*) FROM cached_kitab_entries")
     fun observeCachedEntryCount(): Flow<Int>
 
+    @Query("SELECT COUNT(DISTINCT bookId) FROM cached_kitab_entries WHERE sourceUrl != ''")
+    fun observeDownloadedBookCount(): Flow<Int>
+
+    @Query("SELECT COUNT(DISTINCT bookId) FROM cached_kitab_entries WHERE sourceUrl != ''")
+    suspend fun getDownloadedBookCountOnce(): Int
+
+    @Query("SELECT COUNT(*) FROM cached_kitab_entries WHERE sourceUrl != ''")
+    fun observeDownloadedPageCount(): Flow<Int>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertCachedEntries(entries: List<CachedKitabEntryEntity>)
 
@@ -118,6 +127,12 @@ interface TurathDao {
 
     @Query("SELECT COUNT(*) FROM cached_book_structures")
     fun observeStructuredBookCount(): Flow<Int>
+
+    @Query("SELECT COUNT(*) FROM cached_book_structures WHERE isRemoteVerified = 1")
+    fun observeVerifiedStructuredBookCount(): Flow<Int>
+
+    @Query("SELECT COUNT(*) FROM cached_book_structures WHERE isRemoteVerified = 1")
+    suspend fun getVerifiedStructuredBookCountOnce(): Int
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertBookStructure(structure: CachedBookStructureEntity)

@@ -13,6 +13,29 @@ jobs:
       - name: Checkout kod sumber
         uses: actions/checkout@v4
 
+      - name: Checkout data JSON dari TautHadisAI- (sparse-checkout)
+        uses: actions/checkout@v4
+        with:
+          repository: kimsoju81/TautHadisAI-
+          ref: main
+          path: tauthadis_data_repo
+          sparse-checkout: |
+            public/data
+          sparse-checkout-cone-mode: true
+          token: ${{ secrets.TAUTHADIS_DATA_TOKEN || github.token }}
+
+      - name: Salin fail data ke app/src/main/assets/data (100% Offline)
+        run: |
+          mkdir -p app/src/main/assets/data
+          if [ -d "tauthadis_data_repo/public/data" ]; then
+            cp -r tauthadis_data_repo/public/data/. app/src/main/assets/data/
+            echo "Fail berjaya disalin ke app/src/main/assets/data:"
+            ls -lh app/src/main/assets/data/
+          else
+            echo "::warning::Folder public/data tidak ditemui dalam TautHadisAI-."
+          fi
+          rm -rf tauthadis_data_repo
+
       - name: Sediakan Java 17
         uses: actions/setup-java@v4
         with:

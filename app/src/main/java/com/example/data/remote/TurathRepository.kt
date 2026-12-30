@@ -46,13 +46,28 @@ class TurathRepository(
     fun getResolvedBookId(bookId: Int): Int = resolvedIdMap[bookId] ?: bookId
 
     fun getBaseUrl(): String {
-        val raw = baseUrlProvider().trim().ifBlank { DEFAULT_API_BASE_URL }
+        val raw = baseUrlProvider().trim()
+        if (raw.isBlank() || isLegacyNonApiStudioUrl(raw)) {
+            return DEFAULT_API_BASE_URL
+        }
         val withScheme = if (raw.startsWith("http://", true) || raw.startsWith("https://", true)) {
             raw
         } else {
             "https://$raw"
         }
         return withScheme.trimEnd('/')
+    }
+
+    private fun isLegacyNonApiStudioUrl(url: String): Boolean {
+        val clean = url.trim().lowercase().trimEnd('/')
+        return clean == "https://tauthadis.ai.studio" ||
+            clean == "http://tauthadis.ai.studio" ||
+            clean == "tauthadis.ai.studio"
+    }
+
+    private fun isTurathApiHost(url: String): Boolean {
+        val lower = url.lowercase()
+        return lower.contains("api.turath.io") || lower.contains("files.turath.io")
     }
 
     val curatedKitabMuktabar: List<CuratedKitab> = listOf(
@@ -123,7 +138,7 @@ class TurathRepository(
     )
 
     private fun buildStudioRequest(url: String): Request {
-        val origin = getBaseUrl()
+        val origin = if (isTurathApiHost(url)) WEB_APP_BASE_URL else getBaseUrl()
         return Request.Builder()
             .url(url)
             .header("Accept", "application/json, text/plain, */*")
@@ -137,18 +152,27 @@ class TurathRepository(
     private fun buildCandidateApiUrls(pathAndQuery: String, extraPaths: List<String> = emptyList()): List<String> {
         val base = getBaseUrl()
         val normalizedPath = if (pathAndQuery.startsWith("/")) pathAndQuery else "/$pathAndQuery"
-        val orderedPrefixes = when (preferredApiPrefix) {
-            "/api" -> listOf("/api", "")
-            "" -> listOf("", "/api")
-            else -> listOf("/api", "")
+        val orderedPrefixes = when {
+            isTurathApiHost(base) -> listOf("", "/api")
+            preferredApiPrefix == "/api" -> listOf("/api", "")
+            preferredApiPrefix == "" -> listOf("", "/api")
+            else -> listOf("", "/api")
         }
         val urls = linkedSetOf<String>()
         orderedPrefixes.forEach { prefix ->
             urls.add("$base$prefix$normalizedPath")
         }
         extraPaths.forEach { extra ->
-            val p = if (extra.startsWith("/")) extra else "/$extra"
-            urls.add("$base$p")
+            if (extra.startsWith("http://", true) || extra.startsWith("https://", true)) {
+                urls.add(extra)
+            } else {
+                val p = if (extra.startsWith("/")) extra else "/$extra"
+                urls.add("$base$p")
+            }
+        }
+        // Always include official Turath.io API fallback if custom base differs
+        if (!isTurathApiHost(base)) {
+            urls.add("$DEFAULT_API_BASE_URL$normalizedPath")
         }
         return urls.toList()
     }
@@ -269,10 +293,9 @@ class TurathRepository(
         }
 
         val candidates = buildCandidateApiUrls(
-            pathAndQuery = "/book?id=$bookId&ver=3",
+            pathAndQuery = "/book?id=$bookId&include=indexes&ver=3",
             extraPaths = listOf(
-                "/data/books/$bookId.json",
-                "/books/$bookId.json"
+                "$DEFAULT_API_BASE_URL/book?id=$bookId&ver=3"
             )
         )
 
@@ -740,7 +763,7 @@ class TurathRepository(
                 volume = volFromMeta,
                 heading = heading,
                 text = cleanText,
-                turathUrl = "$base/book/$effectiveBookId/$safePage"
+                turathUrl = "${if (isTurathApiHost(base)) WEB_APP_BASE_URL else base}/book/$effectiveBookId/$safePage"
             )
             pageCache[cacheKey] = pageContent
             Result.success(pageContent)
@@ -992,22 +1015,32 @@ class TurathRepository(
             ?: JSONArray()
 
         val base = getBaseUrl()
+        val displayWebBase = if (isTurathApiHost(base)) WEB_APP_BASE_URL else base
         val citations = mutableListOf<TurathCitation>()
         for (i in 0 until minOf(dataArray.length(), limit)) {
             val item = dataArray.optJSONObject(i) ?: continue
-            val bookId = item.optInt("book_id", item.optInt("bookId", 0))
+            val itemMeta = optJsonObjectOrParsedString(item, "meta")
+            val bookId = extractPositiveInt(item, "book_id", "bookId")
+                .takeIf { it > 0 }
+                ?: itemMeta?.let { extractPositiveInt(it, "book_id", "bookId") }
+                ?: 0
             if (bookId <= 0) continue
 
-            val pageNum = extractPositiveInt(item, "page", "pg", "page_id").coerceAtLeast(1)
+            val pageNum = extractPositiveInt(item, "page", "pg", "page_id")
+                .takeIf { it > 0 }
+                ?: itemMeta?.let { extractPositiveInt(it, "page_id", "page", "pg") }
+                ?: 1
             val bookMeta = metaBooks?.optJSONObject(bookId.toString())
             val bookTitle = item.optString("book_name")
                 .ifBlank { item.optString("title") }
+                .ifBlank { itemMeta?.optString("book_name").orEmpty() }
                 .ifBlank { bookMeta?.optString("name").orEmpty() }
                 .ifBlank { bookCache[bookId]?.titleArabic.orEmpty() }
 
             val authorId = item.optInt("author_id", bookMeta?.optInt("author_id", 0) ?: 0)
             val authorName = item.optString("author_name")
                 .ifBlank { item.optString("author") }
+                .ifBlank { itemMeta?.optString("author_name").orEmpty() }
                 .ifBlank {
                     if (authorId > 0) metaAuthors?.optJSONObject(authorId.toString())?.optString("name").orEmpty()
                     else ""
@@ -1018,7 +1051,10 @@ class TurathRepository(
                 .ifBlank { item.optString("text") }
                 .ifBlank { item.optString("snippet") }
             val excerpt = stripHtml(rawExcerpt).take(550)
-            val volume = item.optString("vol").takeIf { it.isNotBlank() && !it.equals("null", true) }.orEmpty()
+            val volume = item.optString("vol")
+                .takeIf { it.isNotBlank() && !it.equals("null", true) }
+                ?: itemMeta?.optString("vol")?.takeIf { it.isNotBlank() && !it.equals("null", true) }
+                .orEmpty()
 
             if (bookTitle.isNotBlank()) {
                 bookCache.putIfAbsent(
@@ -1035,11 +1071,138 @@ class TurathRepository(
                     pageNumber = pageNum,
                     volume = volume,
                     arabicExcerpt = excerpt,
-                    turathUrl = "$base/book/$bookId/$pageNum"
+                    turathUrl = "$displayWebBase/book/$bookId/$pageNum"
                 )
             )
         }
         return citations
+    }
+
+    /**
+     * Fetches the full JSON book dump from files.turath.io/books-v3/{bookId}.json when file size
+     * is within safe Android heap bounds (<= maxBytes), extracting structure + real pages.
+     * Returns null if file is too large, unavailable, or invalid so caller can fall back to /page calls.
+     */
+    suspend fun fetchBookPagesFromCdnJson(
+        bookId: Int,
+        maxPagesToExtract: Int = 25,
+        maxBytes: Long = 8L * 1024L * 1024L
+    ): Pair<TurathBookInfo?, List<TurathPageContent>>? = withContext(Dispatchers.IO) {
+        val effectiveBookId = resolvedIdMap[bookId] ?: bookId
+        val cdnUrl = "$FILES_CDN_BASE_URL/books-v3/$effectiveBookId.json"
+        runCatching {
+            val req = buildStudioRequest(cdnUrl)
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@use null
+                val contentLength = resp.body?.contentLength() ?: -1L
+                if (contentLength > maxBytes) {
+                    Log.i(TAG, "Skipping full CDN JSON for bookId=$effectiveBookId (size=$contentLength > $maxBytes); using /page API")
+                    return@use null
+                }
+                val source = resp.body?.source() ?: return@use null
+                // Safely guard against chunked responses exceeding maxBytes
+                val raw = readBoundedUtf8(source, maxBytes) ?: return@use null
+                if (!looksLikeJsonBody(raw)) return@use null
+
+                val json = JSONObject(raw)
+                val meta = optJsonObjectOrParsedString(json, "meta") ?: json
+                val indexes = optJsonObjectOrParsedString(json, "indexes")
+                val title = meta.optString("name")
+                    .ifBlank { meta.optString("title") }
+                    .ifBlank { json.optString("name") }
+                    .trim()
+                val info = stripHtml(meta.optString("info_long").ifBlank { meta.optString("info") })
+                val author = meta.optString("author_name")
+                    .ifBlank { extractAuthorName(meta) }
+                    .ifBlank { extractAuthorFromInfoText(info) }
+                    .trim()
+                val cat = meta.optString("cat_name").ifBlank { meta.optString("category") }
+                val headingsArray = optJsonArrayOrParsedString(indexes, "headings")
+                    ?: optJsonArrayOrParsedString(meta, "headings")
+                    ?: optJsonArrayOrParsedString(json, "toc")
+                val tocTree = parseTocTree(headingsArray)
+                val pageMap = optJsonArrayOrParsedString(indexes, "page_map")
+                    ?: optJsonArrayOrParsedString(meta, "page_map")
+                val pagesArr = json.optJSONArray("pages")
+                val totalPages = maxOf(
+                    1,
+                    pagesArr?.length() ?: 0,
+                    meta.optInt("pages_count", 0),
+                    pageMap?.length() ?: 0,
+                    findMaxTocPage(tocTree)
+                )
+                val volumeNames = optJsonArrayOrParsedString(indexes, "volumes")
+                    ?: optJsonArrayOrParsedString(meta, "volumes")
+                val rawBounds: Any? = optJsonObjectOrParsedString(indexes, "volume_bounds")
+                    ?: optJsonArrayOrParsedString(indexes, "volume_bounds")
+                    ?: optJsonObjectOrParsedString(meta, "volume_bounds")
+                    ?: indexes?.opt("volume_bounds")
+                val volumes = parseVolumes(rawBounds, volumeNames, pageMap, totalPages)
+                val finalTotal = maxOf(totalPages, volumes.maxOfOrNull { it.endPage } ?: 1)
+
+                val bookInfo = if (title.isNotBlank() || tocTree.isNotEmpty() || finalTotal > 1) {
+                    TurathBookInfo(
+                        bookId = effectiveBookId,
+                        titleArabic = title,
+                        authorArabic = author,
+                        info = info,
+                        categoryName = cat,
+                        totalPages = finalTotal,
+                        tocTree = tocTree,
+                        volumes = volumes
+                    ).also { bookCache[effectiveBookId] = it }
+                } else null
+
+                val extractedPages = mutableListOf<TurathPageContent>()
+                if (pagesArr != null && pagesArr.length() > 0) {
+                    val limit = minOf(pagesArr.length(), maxPagesToExtract)
+                    for (i in 0 until limit) {
+                        val pObj = pagesArr.optJSONObject(i) ?: continue
+                        val pMeta = optJsonObjectOrParsedString(pObj, "meta")
+                        val rawText = pObj.optString("text")
+                            .ifBlank { pObj.optString("arabicText") }
+                        val cleanText = stripHtml(rawText)
+                        if (cleanText.isBlank()) continue
+                        val pgNum = i + 1
+                        val vol = pMeta?.optString("vol")
+                            ?.takeIf { it.isNotBlank() && !it.equals("null", true) }
+                            ?: volumes.firstOrNull { pgNum in it.startPage..it.endPage }?.volumeNumber?.toString()
+                            ?: "1"
+                        val heading = extractHeading(pMeta)
+                        val pageContent = TurathPageContent(
+                            bookId = effectiveBookId,
+                            bookTitle = title.ifBlank { "Kitab #$effectiveBookId" },
+                            authorName = author,
+                            pageNumber = pgNum,
+                            volume = vol,
+                            heading = heading,
+                            text = cleanText,
+                            turathUrl = "$WEB_APP_BASE_URL/book/$effectiveBookId/$pgNum"
+                        )
+                        extractedPages.add(pageContent)
+                        pageCache["${effectiveBookId}_$pgNum"] = pageContent
+                    }
+                }
+                if (bookInfo == null && extractedPages.isEmpty()) null else (bookInfo to extractedPages)
+            }
+        }.onFailure {
+            if (it is CancellationException) throw it
+            Log.w(TAG, "CDN JSON fetch skipped/failed for $cdnUrl: ${it.message}")
+        }.getOrNull()
+    }
+
+    private fun readBoundedUtf8(source: okio.BufferedSource, maxBytes: Long): String? {
+        val buffer = okio.Buffer()
+        var total = 0L
+        while (true) {
+            val read = source.read(buffer, 8192L)
+            if (read == -1L) break
+            total += read
+            if (total > maxBytes) {
+                return null
+            }
+        }
+        return buffer.readUtf8().trim()
     }
 
     private fun optJsonObjectOrParsedString(parent: JSONObject?, key: String): JSONObject? {
@@ -1125,7 +1288,9 @@ class TurathRepository(
 
     companion object {
         private const val TAG = "TurathRepository"
-        const val DEFAULT_API_BASE_URL = "https://tauthadis.ai.studio"
+        const val DEFAULT_API_BASE_URL = "https://api.turath.io"
+        const val FILES_CDN_BASE_URL = "https://files.turath.io"
+        const val WEB_APP_BASE_URL = "https://app.turath.io"
         private const val BROWSER_USER_AGENT =
             "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
         private val ARABIC_TITLE_STOPWORDS = setOf(

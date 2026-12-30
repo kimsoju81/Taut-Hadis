@@ -384,7 +384,7 @@ fun KitabReaderScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
                                     Text(
-                                        text = "Pratonton offline — sambungkan internet untuk muat jilid & bab penuh daripada tauthadis.ai.studio.",
+                                        text = "Pratonton offline — sambungkan internet untuk muat jilid & bab penuh daripada Turath.io.",
                                         style = MaterialTheme.typography.labelSmall.copy(
                                             color = MaterialTheme.colorScheme.onSurface
                                         ),
@@ -524,7 +524,7 @@ fun KitabReaderScreen(
                                     },
                                     onOpenTurathWeb = {
                                         val webBookId = uiState.bookStructure?.resolvedBookId ?: uiState.bookId
-                                        val url = "https://tauthadis.ai.studio/book/$webBookId/$pageNum"
+                                        val url = "https://app.turath.io/book/$webBookId/$pageNum"
                                         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                                     }
                                 )
@@ -718,7 +718,7 @@ private fun ReaderPageBlock(
                         }
                     )
                     DropdownMenuItem(
-                        text = { Text("Buka di tauthadis.ai.studio") },
+                        text = { Text("Buka di Turath.io") },
                         leadingIcon = { Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null) },
                         onClick = {
                             overflowExpanded = false
