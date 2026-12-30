@@ -1,4 +1,4 @@
-name: Bina Taut Hadis Android APK (Kotlin)
+name: Bina Taut Hadis Android APK & AAB (Kotlin)
 
 on:
   push:
@@ -129,7 +129,7 @@ jobs:
               implementation("androidx.activity:activity-ktx:1.8.2")
               implementation("androidx.activity:activity-compose:1.8.2")
 
-              // WorkManager (untuk SettingsDatabaseViewModel)
+              // WorkManager
               implementation("androidx.work:work-runtime-ktx:2.9.0")
 
               // Jetpack Compose BOM & Material3
@@ -172,11 +172,17 @@ jobs:
         with:
           gradle-version: '8.4'
 
-      - name: Bina APK Release
-        run: gradle assembleRelease
+      - name: Bina APK & AAB Release
+        run: gradle assembleRelease bundleRelease
 
       - name: Muat Naik APK ke Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: TautHadis-Release-APK
           path: app/build/outputs/apk/release/*.apk
+
+      - name: Muat Naik AAB ke Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: TautHadis-Release-AAB
+          path: app/build/outputs/bundle/release/*.aab
