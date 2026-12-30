@@ -24,7 +24,7 @@ jobs:
           yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null
           $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-34" "build-tools;34.0.0"
 
-      - name: Konfigurasi Gradle (Compose + WorkManager + OkHttp3 + Logging + BuildConfig)
+      - name: Konfigurasi Gradle (Compose + WorkManager + OkHttp3 + Room + BuildConfig)
         run: |
           mkdir -p app/src/main/res/layout
           mkdir -p app/src/main/res/values
@@ -58,11 +58,12 @@ jobs:
           include(":app")
           EOF
 
-          # build.gradle.kts (Root)
+          # build.gradle.kts (Root) - Tambah KSP untuk Room
           cat << 'EOF' > build.gradle.kts
           plugins {
               id("com.android.application") version "8.2.2" apply false
               id("org.jetbrains.kotlin.android") version "1.9.22" apply false
+              id("com.google.devtools.ksp") version "1.9.22-1.0.17" apply false
           }
           EOF
 
@@ -71,7 +72,11 @@ jobs:
           plugins {
               id("com.android.application")
               id("org.jetbrains.kotlin.android")
+              id("com.google.devtools.ksp")
           }
+
+          fun envOrEmpty(name: String): String =
+              (System.getenv(name) ?: "").replace("\\", "\\\\").replace("\"", "\\\"")
 
           android {
               namespace = "com.example"
@@ -83,6 +88,25 @@ jobs:
                   targetSdk = 34
                   versionCode = 1
                   versionName = "1.0.0"
+
+                  // BuildConfig fields untuk GroqStreamingClient (tanpa hardcoded API key)
+                  buildConfigField("String", "UNIVERSAL_BASE_URL", "\"${envOrEmpty("UNIVERSAL_BASE_URL")}\"")
+                  buildConfigField("String", "ILMU_MODEL", "\"${envOrEmpty("ILMU_MODEL")}\"")
+                  buildConfigField("String", "OPENAI_MODEL", "\"${envOrEmpty("OPENAI_MODEL")}\"")
+                  buildConfigField("String", "DEEPSEEK_MODEL", "\"${envOrEmpty("DEEPSEEK_MODEL")}\"")
+                  buildConfigField("String", "GROQ_MODEL", "\"${envOrEmpty("GROQ_MODEL")}\"")
+                  buildConfigField("String", "OPENROUTER_MODEL", "\"${envOrEmpty("OPENROUTER_MODEL")}\"")
+                  buildConfigField("String", "ROUTER370_MODEL", "\"${envOrEmpty("ROUTER370_MODEL")}\"")
+                  buildConfigField("String", "TOGETHER_MODEL", "\"${envOrEmpty("TOGETHER_MODEL")}\"")
+                  buildConfigField("String", "UNIVERSAL_MODEL", "\"${envOrEmpty("UNIVERSAL_MODEL")}\"")
+                  buildConfigField("String", "ILMU_API_KEY", "\"${envOrEmpty("ILMU_API_KEY")}\"")
+                  buildConfigField("String", "OPENAI_API_KEY", "\"${envOrEmpty("OPENAI_API_KEY")}\"")
+                  buildConfigField("String", "DEEPSEEK_API_KEY", "\"${envOrEmpty("DEEPSEEK_API_KEY")}\"")
+                  buildConfigField("String", "GROQ_API_KEY", "\"${envOrEmpty("GROQ_API_KEY")}\"")
+                  buildConfigField("String", "OPENROUTER_API_KEY", "\"${envOrEmpty("OPENROUTER_API_KEY")}\"")
+                  buildConfigField("String", "ROUTER370_API_KEY", "\"${envOrEmpty("ROUTER370_API_KEY")}\"")
+                  buildConfigField("String", "TOGETHER_API_KEY", "\"${envOrEmpty("TOGETHER_API_KEY")}\"")
+                  buildConfigField("String", "UNIVERSAL_API_KEY", "\"${envOrEmpty("UNIVERSAL_API_KEY")}\"")
               }
 
               buildFeatures {
@@ -132,6 +156,11 @@ jobs:
 
               // WorkManager
               implementation("androidx.work:work-runtime-ktx:2.9.0")
+
+              // Room Database
+              implementation("androidx.room:room-runtime:2.6.1")
+              implementation("androidx.room:room-ktx:2.6.1")
+              ksp("androidx.room:room-compiler:2.6.1")
 
               // OkHttp3 & Logging Interceptor
               implementation("com.squareup.okhttp3:okhttp:4.12.0")
