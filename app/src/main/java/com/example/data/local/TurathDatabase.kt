@@ -32,7 +32,7 @@ abstract class TurathDatabase : RoomDatabase() {
                     TurathDatabase::class.java,
                     "taut_hadis_database"
                 )
-                    .fallbackToDestructiveMigration(dropAllTables = true)
+                    .fallbackToDestructiveMigration()
                     .build()
                     .also { INSTANCE = it }
             }
