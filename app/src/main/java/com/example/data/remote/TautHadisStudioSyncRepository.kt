@@ -128,6 +128,8 @@ class TautHadisStudioSyncRepository(
                         candidateUrls.add(baseUrl)
                     } else if (body.isNotBlank()) {
                         extractJsonLinksFromDocument(body, baseUrl).forEach { candidateUrls.add(it) }
+                    } else {
+                        Unit
                     }
                 }
             }.onFailure {
